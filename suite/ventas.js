@@ -39,21 +39,22 @@
     return '<div class="fc-cabeza"><div class="e19" style="flex:1;min-width:0;gap:10px">' + (eyebrow ? '<span class="ficha-clinica">' + esc(eyebrow) + '</span>' : '') + '<h2 class="fc-titulo">' + esc(titulo) + '</h2>' + (sub ? '<span class="e30">' + sub + '</span>' : '') + '</div><button type="button" class="fc-volver" data-v-cerrar aria-label="Cerrar">✕</button></div>';
   }
 
-  function tituloMenu() { var t = 'Bitácora'; NEGOCIOS[V.negocio].menus.forEach(function (g) { g.items.forEach(function (it) { if (it[0] === V.menu) t = it[1]; }); }); return t; }
+  function tituloMenu() { return (V.menu === 'pacientes' ? 'Contactos' : 'Cierres') + ' · ' + S().ctx().nombreCuenta; }
+  function conCuenta(ruta) { return ruta + (ruta.indexOf('?') >= 0 ? '&' : '?') + 'cuenta=' + encodeURIComponent(S().ctx().cuenta); }
 
   // ---- Bitácora ----
   function vistaBitacora(r) {
     var v = voc(), cfg = NEGOCIOS[V.negocio], s = r.resumen, a = r.anterior, com = comision();
-    var p = r.desde.split('-'), titulo = MES_LARGO[+p[1] - 1] + ' ' + p[0];
+    var titulo = corta(r.desde) + (r.hasta !== r.desde ? ' – ' + corta(r.hasta) : '');
     var h = '<header><div class="e19"><h1 class="titulo-1">' + esc(tituloMenu()) + '</h1><span class="e30">' + (com
       ? 'Ventas de ' + esc(v.servicios.toLowerCase()) + ' por ' + esc(v.cuenta.toLowerCase()) + ' · comisión ' + r.comision_pct + '% de (venta − costos − pauta) · ' + esc(v.vendedor.toLowerCase()) + ' ' + r.closer_pct + '% de la comisión'
       : 'Lo que venden tus ' + esc(v.cuentas.toLowerCase()) + ' con las citas de la agencia: el retorno de cada uno sobre la pauta') + (r.tasas && r.tasas.COP && com ? ' · totales en USD · 1 USD = ' + Math.round(r.tasas.COP).toLocaleString('es-CO') + ' COP' : '') + '</span></div>' +
-      '<div class="cab-filtros e36"><button class="btn-sec" type="button" disabled>' + esc(v.cuentas) + ': Todas (' + r.cuentas_disponibles.length + ')</button></div></header>';
-    h += '<div class="cal-barra"><h2 class="titulo-cal">' + esc(titulo) + '</h2><div class="cal-paso"><button type="button" class="e112" data-v-mes="-1" aria-label="Mes anterior">‹</button><button type="button" class="e113" data-v-mes="0">Este mes</button><button type="button" class="e112" data-v-mes="1" aria-label="Mes siguiente">›</button>' +
+      '</header>';
+    h += '<div class="cal-barra"><h2 class="titulo-cal">' + esc(titulo) + '</h2><div class="cal-paso">' +
       '<button type="button" class="fin-boton" data-v-nueva>+ Registrar ' + (com ? 'venta' : 'cierre') + '</button></div></div>';
     var t = S().tarjeta, pctDe = function (x) { return s.monto ? Math.round(x / s.monto * 100) : null; };
     var cards = com ? [
-      t({ nombre: 'Ventas', clave: true, valor: plata(s.monto), sub: s.ventas + ' ' + v.servicios.toLowerCase() + ' · vs ' + plata(a.monto) + ' mes ant.', vari: vari(s.monto, a.monto) }),
+      t({ nombre: 'Ventas', clave: true, valor: plata(s.monto), sub: s.ventas + ' ' + v.servicios.toLowerCase() + ' · vs ' + plata(a.monto) + ' período ant.', vari: vari(s.monto, a.monto) }),
       t({ nombre: 'Costos de ' + v.servicios.toLowerCase(), valor: plata(s.costos), pct: pctDe(s.costos), sub: 'de lo vendido' }),
       t({ nombre: 'Pauta del período', valor: plata(s.pauta), pct: pctDe(s.pauta), sub: 'Meta + YouTube de las ' + v.cuentas.toLowerCase() + ' con ventas o pauta' }),
       t({ nombre: 'Margen', valor: plata(s.margen), sub: 'venta − costos − pauta', vari: vari(s.margen, a.margen) }),
@@ -62,8 +63,8 @@
       t({ nombre: 'Neto ' + cfg.corto, clave: true, valor: plata(s.neto), sub: 'comisión − ' + v.vendedores.toLowerCase() }),
       t({ nombre: 'Comisión por cobrar', ambar: s.por_cobrar > 0, valor: plata(s.por_cobrar), sub: plata(s.comision_cobrada) + ' ya cobrado' })
     ] : [
-      t({ nombre: 'Cierres', clave: true, valor: String(s.ventas), sub: 'vs ' + a.ventas + ' mes ant.', vari: vari(s.ventas, a.ventas) }),
-      t({ nombre: 'Volumen vendido', clave: true, valor: plata(s.monto), sub: 'vs ' + plata(a.monto) + ' mes ant.', vari: vari(s.monto, a.monto) }),
+      t({ nombre: 'Cierres', clave: true, valor: String(s.ventas), sub: 'vs ' + a.ventas + ' período ant.', vari: vari(s.ventas, a.ventas) }),
+      t({ nombre: 'Volumen vendido', clave: true, valor: plata(s.monto), sub: 'vs ' + plata(a.monto) + ' período ant.', vari: vari(s.monto, a.monto) }),
       t({ nombre: 'Pauta del período', valor: plata(s.pauta), sub: 'Meta + YouTube de los ' + v.cuentas.toLowerCase() }),
       t({ nombre: 'Retorno', clave: true, valor: s.retorno == null ? '—' : s.retorno.toFixed(1) + 'x', sub: 'volumen vendido ÷ pauta' })
     ];
@@ -152,15 +153,15 @@
   function cargar() {
     var menu = V.menu, negocio = V.negocio;
     if (menu === 'pacientes') {
-      return api('/contactos' + (V.q ? '?q=' + encodeURIComponent(V.q) : '')).then(function (r) {
+      return api(conCuenta('/contactos' + (V.q ? '?q=' + encodeURIComponent(V.q) : ''))).then(function (r) {
         if (V.menu !== menu || V.negocio !== negocio) return;
         V.contactos = r;
         var lista = document.getElementById('v-lista');
         if (lista && document.getElementById('v-q')) lista.innerHTML = listaContactos(r); else principal(vistaContactos(r));
       }).catch(error);
     }
-    var q = V.mes ? '?desde=' + rangoMes(V.mes)[0] + '&hasta=' + rangoMes(V.mes)[1] : '';
-    return api('/ventas' + q).then(function (r) {
+    var c = S().ctx();
+    return api(conCuenta('/ventas?desde=' + c.desde + '&hasta=' + c.hasta)).then(function (r) {
       if (V.menu !== menu || V.negocio !== negocio) return;
       V.datos = r; if (!V.mes) V.mes = r.desde.slice(0, 7);
       principal(vistaBitacora(r));
@@ -178,7 +179,6 @@
     if (t.closest('[data-v-cerrar]')) { capa(''); return; }
     if ((b = t.closest('[data-v-contacto]'))) { fichaContacto(V.contactos.contactos[+b.getAttribute('data-v-contacto')]); SONIDO.sonar('menu'); return; }
     if (!V.datos || V.menu !== 'bitacora') return;
-    if ((b = t.closest('[data-v-mes]'))) { var n = +b.getAttribute('data-v-mes'); V.mes = n === 0 ? null : moverMes(V.mes, n); cargar(); return; }
     if (t.closest('[data-v-nueva]')) { formVenta(null); SONIDO.sonar('menu'); return; }
     if ((b = t.closest('[data-v-editar]'))) { var id = +b.getAttribute('data-v-editar'); formVenta(V.datos.ventas.filter(function (x) { return x.id === id; })[0]); return; }
     if ((b = t.closest('[data-v-borrar]'))) {
@@ -205,8 +205,12 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.getElementById('v-capa') && document.getElementById('v-capa').innerHTML) capa(''); });
 
   window.MENUS_API = window.MENUS_API || {};
-  window.MENUS_API.bitacora = mostrar;
-  window.MENUS_API.pacientes = mostrar;
+  window.MENUS_API.contactos = function (menu, negocio) { mostrar('pacientes', negocio); };
+  // Cierres: de nuestra empresa (clientes nuevos, CAC, MRR: dinero.js) o de los clientes (bitácora de ventas)
+  window.MENUS_API.cierres = function (menu, negocio) {
+    if (S().ctx().propia) return window.MENUS_API['ag-ventas']('ag-ventas', negocio);
+    mostrar('bitacora', negocio);
+  };
   var salir = window.MENUS_API_SALIR;
   window.MENUS_API_SALIR = function () { V.menu = null; V.datos = null; capa(''); if (salir) salir(); };
 })();

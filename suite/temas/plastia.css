@@ -2155,5 +2155,34 @@ body.tb-arrastrando, body.tb-arrastrando * { cursor: grabbing !important; user-s
 .ct-fila:hover { border-color: var(--borde-fuerte); background: var(--activo); }
 .cal-paso .fin-boton { margin-left: 8px; }
 
+/* Barra de arriba (igual en todas las pestañas): negocio, cuenta y período */
+.columna { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ctx-barra { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; padding: 12px 24px; border-bottom: 1px solid var(--borde); background: color-mix(in srgb, var(--hundido) 88%, transparent); backdrop-filter: blur(10px); }
+.ctx-barra:empty { display: none; }
+.ctx-campo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ctx-campo > span { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-3); }
+.ctx-sel { min-height: 40px; max-width: 280px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--borde); background-color: var(--tarjeta); color: var(--texto); font: inherit; font-size: 14px; font-weight: 600; }
+.ctx-sel:focus-visible { outline: 2px solid var(--menta); outline-offset: 2px; }
+.ctx-rango { align-self: center; margin-left: auto; font-family: var(--f-titulo); font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texto-2); }
+.nav-proceso { margin-left: auto; padding: 1px 7px; border-radius: 999px; background: var(--linea); color: var(--texto-3); font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
+.lat-mini .nav-proceso { display: none; }
+/* Tarjetas configurables: editor (qué tarjetas y en qué orden) */
+.tj-editor { display: flex; flex-direction: column; gap: 6px; max-width: 560px; }
+.tj-fila { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--borde); background: var(--tarjeta); font-size: 14px; }
+.tj-fila label { flex: 1; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.tj-fila button { min-width: 36px; min-height: 32px; border-radius: 8px; border: 1px solid var(--borde); background: transparent; color: var(--texto-2); cursor: pointer; }
+.tj-fila button:disabled { opacity: 0.3; cursor: default; }
+/* Fuentes que cuentan (campañas y calendarios), elegidas desde la propia pantalla */
+.fu-lista { display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow: auto; }
+.fu-fila { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--borde); background: var(--tarjeta); font-size: 14px; cursor: pointer; }
+.fu-fila[data-auto] { border-color: color-mix(in srgb, var(--menta) 45%, transparent); }
+.fu-fila select { min-height: 32px; margin-left: auto; border-radius: 8px; border: 1px solid var(--borde); background: var(--hundido); color: var(--texto); font: inherit; font-size: 13px; }
+@media (max-width: 899px) {
+  .ctx-barra { position: static; padding: 10px 14px; gap: 8px; }
+  .ctx-campo { flex: 1 1 140px; }
+  .ctx-sel { max-width: none; width: 100%; }
+  .ctx-rango { margin-left: 0; width: 100%; }
+}
+
 /* Luces del fondo de este negocio (las del original usan el verde de estado como luz) */
 .app::before { background: radial-gradient(900px 620px at 88% -8%, rgba(143, 214, 193, 0.15), transparent 62%), radial-gradient(760px 560px at 22% 4%, rgba(31, 122, 102, 0.22), transparent 64%), radial-gradient(820px 640px at 4% 92%, rgba(224, 138, 88, 0.06), transparent 60%), radial-gradient(700px 520px at 96% 78%, rgba(31, 122, 102, 0.1), transparent 62%), linear-gradient(180deg, #10221E, #0B1715 65%); }

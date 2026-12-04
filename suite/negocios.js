@@ -14,12 +14,15 @@ var NEGOCIOS = {
     voc: { cuenta: 'Clínica', cuentas: 'Clínicas', contacto: 'Paciente', contactos: 'Pacientes', vendedor: 'Closer', vendedores: 'Closers', servicio: 'Cirugía', servicios: 'Cirugías', citaPrincipal: 'Valoración', citasPrincipales: 'Valoraciones', calificacion: 'Llamada de evaluación', compromiso: 'Anticipo' },
     vocAgencia: { cuenta: 'Cuenta', cuentas: 'Cuentas propias', contacto: 'Prospecto', contactos: 'Prospectos', servicio: 'Plan', servicios: 'Planes', citaPrincipal: 'Cierre', citasPrincipales: 'Cierres', compromiso: 'Pago del setup' },
     cobro: { setup: 750, pctAgencia: 25, pctCloser: 25 },
+    // Menú por propósito. Arriba (igual en todas las pestañas) se elige negocio, cuenta y período: cada sección sirve
+    // para nuestra empresa y para los clínicas.
     menus: [
-      { grupo: null, items: [['resumen', 'Inicio', 'casa']] },
-      { grupo: 'Motor Agencia', items: [['ag-ventas', 'Ventas Plastia', 'tendencia'], ['ag-campanas', 'Campañas Plastia', 'megafono'], ['ag-agenda', 'Agenda de ventas', 'calendario'], ['ag-seguimientos', 'Seguimientos de ventas', 'reloj'], ['finanzas', 'Finanzas', 'billetera'], ['cobros', 'Cobros', 'tarjeta'], ['tareas', 'Tareas', 'check']] },
-      { grupo: 'Motor Contenido', items: [['guiones', 'Guiones', 'guion'], ['tablero-edicion', 'Tablero de edición', 'tablero'], ['storyboards', 'Storyboards', 'video'], ['estilos', 'Estilos de edición', 'paleta']] },
-      { grupo: 'Motor Clínicas', items: [['panel', 'Panel de campañas', 'megafono'], ['trazabilidad', 'Trazabilidad', 'ruta'], ['calendario', 'Citas de clínicas', 'calendario'], ['conversaciones', 'Conversaciones', 'chat'], ['pacientes', 'Pacientes', 'personas'], ['seguimientos', 'Seguimientos', 'reloj'], ['rendimiento', 'Rendimiento de closers', 'trofeo'], ['semanal', 'Reportes semanales', 'informe'], ['bitacora', 'Bitácora de cirugías', 'libro']] },
-      { grupo: 'Administración', items: [['recursos', 'Ficha de clínicas', 'ficha'], ['indicadores', 'Indicadores', 'diana'], ['usuarios', 'Usuarios', 'usuario']] }
+      { grupo: null, items: [['resumen', 'Inicio', 'casa'], ['tareas', 'Tareas', 'check']] },
+      { grupo: 'Publicidad', items: [['campanas', 'Campañas', 'megafono'], ['semanal', 'Reportes semanales', 'informe']] },
+      { grupo: 'Ventas', items: [['citas', 'Citas', 'calendario'], ['llamadas', 'Llamadas', 'video', 'en proceso'], ['seguimientos', 'Seguimientos', 'reloj'], ['cierres', 'Cierres', 'libro'], ['contactos', 'Contactos', 'personas'], ['conversaciones', 'Conversaciones', 'chat'], ['rendimiento', 'Closers', 'trofeo']] },
+      { grupo: 'Contenido', items: [['guiones', 'Guiones', 'guion'], ['tablero-edicion', 'Tablero de edición', 'tablero'], ['storyboards', 'Storyboards', 'video'], ['estilos', 'Estilos de edición', 'paleta'], ['redes', 'Redes sociales', 'tendencia', 'en proceso']] },
+      { grupo: 'Finanzas', items: [['finanzas', 'Ingresos y gastos', 'billetera'], ['cobros', 'Cobros', 'tarjeta']] },
+      { grupo: 'Configuración', items: [['recursos', 'Cuentas y conexiones', 'ficha'], ['indicadores', 'Metas', 'diana'], ['usuarios', 'Usuarios', 'usuario']] }
     ]
   },
   tpa: {
@@ -41,41 +44,46 @@ var NEGOCIOS = {
     voc: { cuenta: 'Cliente', cuentas: 'Clientes', contacto: 'Lead', contactos: 'Leads', vendedor: 'Setter', vendedores: 'Setters', servicio: 'Servicio', servicios: 'Servicios', citaPrincipal: 'Cita principal', citasPrincipales: 'Citas principales', calificacion: 'Llamada de calificación', compromiso: 'Compromiso' },
     vocAgencia: { cuenta: 'Cuenta', cuentas: 'Cuentas propias', contacto: 'Prospecto', contactos: 'Prospectos', servicio: 'Programa', servicios: 'Programas', citaPrincipal: 'Cierre', citasPrincipales: 'Cierres', compromiso: 'Pago del setup' },
     cobro: { setup: 4000, fee: 750 },
+    // Menú por propósito. Arriba (igual en todas las pestañas) se elige negocio, cuenta y período: cada sección sirve
+    // para nuestra empresa y para los clientes.
     menus: [
-      { grupo: null, items: [['resumen', 'Inicio', 'casa']] },
-      { grupo: 'Motor Agencia', items: [['ag-ventas', 'Ventas TPA', 'tendencia'], ['ag-campanas', 'Campañas TPA', 'megafono'], ['ag-agenda', 'Agenda de ventas', 'calendario'], ['ag-seguimientos', 'Seguimientos de ventas', 'reloj'], ['finanzas', 'Finanzas', 'billetera'], ['tareas', 'Tareas', 'check']] },
-      { grupo: 'Motor Contenido', items: [['guiones', 'Guiones', 'guion'], ['tablero-edicion', 'Tablero de edición', 'tablero'], ['storyboards', 'Storyboards', 'video'], ['estilos', 'Estilos de edición', 'paleta']] },
-      { grupo: 'Motor Clientes', items: [['panel', 'Panel de campañas', 'megafono'], ['trazabilidad', 'Trazabilidad', 'ruta'], ['calendario', 'Citas de clientes', 'calendario'], ['conversaciones', 'Conversaciones', 'chat'], ['pacientes', 'Leads', 'personas'], ['seguimientos', 'Seguimientos', 'reloj'], ['semanal', 'Reportes semanales', 'informe'], ['bitacora', 'Cierres de clientes', 'libro'], ['cobros', 'Suscripciones', 'tarjeta']] },
-      { grupo: 'Administración', items: [['recursos', 'Ficha de clientes', 'ficha'], ['indicadores', 'Indicadores', 'diana'], ['usuarios', 'Usuarios', 'usuario']] }
+      { grupo: null, items: [['resumen', 'Inicio', 'casa'], ['tareas', 'Tareas', 'check']] },
+      { grupo: 'Publicidad', items: [['campanas', 'Campañas', 'megafono'], ['semanal', 'Reportes semanales', 'informe']] },
+      { grupo: 'Ventas', items: [['citas', 'Citas', 'calendario'], ['llamadas', 'Llamadas', 'video', 'en proceso'], ['seguimientos', 'Seguimientos', 'reloj'], ['cierres', 'Cierres', 'libro'], ['contactos', 'Contactos', 'personas'], ['conversaciones', 'Conversaciones', 'chat']] },
+      { grupo: 'Contenido', items: [['guiones', 'Guiones', 'guion'], ['tablero-edicion', 'Tablero de edición', 'tablero'], ['storyboards', 'Storyboards', 'video'], ['estilos', 'Estilos de edición', 'paleta'], ['redes', 'Redes sociales', 'tendencia', 'en proceso']] },
+      { grupo: 'Finanzas', items: [['finanzas', 'Ingresos y gastos', 'billetera'], ['cobros', 'Suscripciones', 'tarjeta']] },
+      { grupo: 'Configuración', items: [['recursos', 'Cuentas y conexiones', 'ficha'], ['indicadores', 'Metas', 'diana'], ['usuarios', 'Usuarios', 'usuario']] }
     ]
   }
 };
 
 // Para qué sirve cada menú (del SOP), adaptado por negocio. Se muestra mientras el menú no está construido.
 var MENU_INFO = {
-  'ag-ventas': ['F1', 'El embudo comercial propio: llamadas de venta agendadas, asistidas, % asistencia, propuestas, cierres, tasa de cierre y ciclo de venta. Sale del calendario de ventas de la subcuenta propia en Go High Level.'],
-  'ag-campanas': ['F1', 'Las campañas propias (Meta y YouTube) con la misma estructura que el Panel de campañas: gasto, leads, costo por lead, llamadas agendadas, costo por llamada, asistidas, cierres y CAC propio.'],
-  'finanzas': ['F4', 'Balance de ingresos y egresos, reparto entre socios y lo que falta cobrar. Seis tarjetas, dona de ganancia por categoría, ingresos y gastos con su categoría.'],
-  'tareas': ['F5', 'Tablero tipo Trello del equipo: listas, tarjetas arrastrables, responsable, fecha, checklist y repetición. Las de hoy aparecen en el Inicio.'],
-  'panel': ['F1', 'Semáforo de cuentas, 4 KPI clave contra la meta, embudo con cada % al lado de su número, métricas secundarias, costo por cita y tendencia, tabla por cuenta.'],
-  'trazabilidad': ['F1', 'Qué anuncios traen citas y ventas reales, con veredicto escalar / mantener / revisar / pausar. Switch a contactos cerrados con su anuncio de origen.'],
-  'ag-agenda': ['F2', 'Las llamadas de venta de la agencia (cuentas propias): calendario, ficha de cada prospecto y su estado, igual que en GHL.'],
-  'ag-seguimientos': ['F2', 'Prospectos de la agencia en seguimiento o pendientes de pago, por fecha del próximo contacto.'],
-  'calendario': ['F2', 'La agenda real del CRM (día / semana / mes), indicadores de la agenda y la ficha de cada cita con el resultado de la llamada.'],
-  'conversaciones': ['F5', 'Los chats del CRM dentro de la suite: lista, chat y contacto en tres columnas.'],
-  'pacientes': ['F3', 'El contacto final como eje: citas, servicios, pagos y origen del anuncio.'],
-  'seguimientos': ['F2', 'Leads en seguimiento en columnas por fecha del próximo contacto: vencidos, hoy, mañana, esta semana, más adelante.'],
-  'rendimiento': ['F4', 'Comisión de cada closer (25% de la ganancia de Plastia por cirugía), KPI contra metas, tabla de posiciones y alertas.'],
-  'semanal': ['F6', 'El reporte de los lunes por embudo: cuello de botella, qué cambió, plan de la semana, ángulos de anuncios que funcionaron.'],
-  'bitacora': ['F3', 'Cada venta que cobra la cuenta con sus costos. Es la base del cálculo de comisión (Plastia) o la prueba de retorno del cliente (TPA).'],
-  'cobros': ['F4', 'Suscripciones: fee por cliente, fecha de corte, estado del mes (pagado / pendiente / vencido), días de mora y link de pago.'],
-  'recursos': ['F3', 'Todo lo que hace falta para vender por la cuenta y calcular lo que se le cobra: condiciones comerciales, servicios, precios, objeciones.'],
-  'indicadores': ['F1', 'Metas contra las que se juzga todo: costos objetivo por embudo, tasas meta y proyección por mes.'],
-  'guiones': ['F8', 'En la reunión semanal se eligen los ángulos que funcionaron, las cuentas, cuántos videos y el estilo; Claude genera los guiones y llegan como tarjetas «Para revisar» al Tablero de edición.'],
-  'tablero-edicion': ['F8', 'El flujo de cada video: Guiones → Por editar → Storyboard → En corrección → Editando → Editados, con costo estimado por tarjeta.'],
-  'storyboards': ['F8', 'Revisar el borrador de cada video antes de editarlo: línea de tiempo por escenas, notas por escena, aprobar o mandar a corregir.'],
-  'estilos': ['F8', 'Catálogo de estilos de edición (preset, guía escrita y preview) y criterios generales.'],
-  'usuarios': ['F0', 'Alta de usuarios, rol, cuentas asignadas, menús visibles, «Ver como» y pestaña de seguridad.']
+  campanas: ['Publicidad', 'Gasto, citas agendadas y costo por cita de las campañas que cuentan para la cuenta elegida arriba, con sus anuncios (trazabilidad) y el cruce contra lo que reporta Meta.'],
+  citas: ['Ventas', 'El calendario de GHL (día / semana / mes) con los indicadores de la agenda y la ficha de cada cita con el resultado de la llamada.'],
+  llamadas: ['Ventas', 'Las grabaciones de Fathom de cada llamada de venta: puntaje de la llamada, resumen, link a la grabación y al reporte, y qué cerró cada una. Hace falta conectar Fathom (Configuración › Cuentas y conexiones).'],
+  seguimientos: ['Ventas', 'Contactos en seguimiento o pendientes de pago, por fecha del próximo contacto.'],
+  cierres: ['Ventas', 'Nuestra empresa: clientes nuevos, CAC, setups y MRR. Un cliente: cada venta que cobró con sus costos (base de la comisión o prueba de retorno).'],
+  contactos: ['Ventas', 'El contacto como eje: citas, ventas y anuncio de origen.'],
+  conversaciones: ['Ventas', 'Los chats del CRM dentro de la suite: lista, chat y contacto.'],
+  rendimiento: ['Ventas', 'Comisión de cada closer, KPI contra metas y tabla de posiciones.'],
+  semanal: ['Publicidad', 'El reporte de los lunes: cuello de botella, qué cambió y qué anuncios funcionaron.'],
+  redes: ['Contenido', 'Métricas de los videos de cada red (YouTube, Instagram, TikTok), análisis de qué contenido funciona y qué videos traen citas y cierres (cruzando con la atribución de GHL).'],
+  guiones: ['Contenido', 'Guiones de los videos. La generación automática con IA a partir de los ángulos que funcionaron está en proceso.'],
+  'tablero-edicion': ['Contenido', 'El flujo de cada video: Guiones → Por editar → Storyboard → En corrección → Editando → Editados.'],
+  storyboards: ['Contenido', 'Revisar el borrador de cada video antes de editarlo.'],
+  estilos: ['Contenido', 'Catálogo de estilos de edición.'],
+  finanzas: ['Finanzas', 'Ingresos, gastos, reparto entre socios y lo que falta cobrar.'],
+  cobros: ['Finanzas', 'Setups, fees mensuales y comisiones por cobrar, con su estado.'],
+  tareas: ['Inicio', 'Tablero del equipo. Las de hoy aparecen en el Inicio.'],
+  recursos: ['Configuración', 'Cada cuenta (la nuestra y los clientes): subcuenta de GHL, cuentas publicitarias, calendarios y campañas que cuentan, plan de cobro y ficha comercial. Estado de las conexiones.'],
+  indicadores: ['Configuración', 'Metas contra las que se juzga todo: costos objetivo, tasas meta y proyección del mes.'],
+  usuarios: ['Configuración', 'Usuarios, roles, cuentas que ve cada uno y menús visibles.']
+};
+// Enlaces viejos (menús de antes de la reestructura): a dónde van ahora y con qué cuenta arriba
+var MENU_VIEJO = {
+  'ag-ventas': ['cierres', 'propia'], 'ag-campanas': ['campanas', 'propia'], 'ag-agenda': ['citas', 'propia'], 'ag-seguimientos': ['seguimientos', 'propia'],
+  panel: ['campanas', 'clientes'], trazabilidad: ['campanas', 'clientes'], calendario: ['citas', null], pacientes: ['contactos', null], bitacora: ['cierres', 'clientes']
 };
 
 // ---- Datos de ejemplo (ficticios) ----

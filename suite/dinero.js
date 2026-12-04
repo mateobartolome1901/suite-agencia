@@ -2,7 +2,6 @@
 // lo que viene en otra moneda (pesos colombianos) se muestra en su moneda con el equivalente en dólares al lado.
 (function () {
   var D = { menu: null, negocio: null, mes: null, datos: null, filtro: null };
-  var MES_LARGO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   var MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   var CONCEPTO = { setup: 'Setup', fee: 'Fee mensual', comision: 'Comisión', otro: 'Otro' };
   var EST = { pagado: ['Pagado', 'cumple'], pendiente: ['Pendiente', 'cerca'], vencido: ['Vencido', 'falta'] };
@@ -12,8 +11,6 @@
   function us(x) { return x == null ? '—' : S().us(x); }
   function cfg() { return NEGOCIOS[D.negocio]; }
   function corta(s) { if (!s) return '—'; var p = s.split('-'); return +p[2] + ' ' + MES[+p[1] - 1]; }
-  function rangoMes(m) { var p = m.split('-'), ult = new Date(Date.UTC(+p[0], +p[1], 0)).getUTCDate(); return [m + '-01', m + '-' + String(ult).padStart(2, '0')]; }
-  function moverMes(m, n) { var p = m.split('-'), d = new Date(Date.UTC(+p[0], +p[1] - 1 + n, 1)); return d.toISOString().slice(0, 7); }
   function hoyIso() { return new Date().toISOString().slice(0, 10); }
   function api(ruta, metodo, cuerpo) {
     var op = { method: metodo || 'GET', credentials: 'same-origin', headers: {} };
@@ -31,8 +28,8 @@
     c.innerHTML = h ? '<div class="cal-velo" data-d-cerrar></div><aside class="fc-capa ficha-cita" role="dialog" aria-modal="true"><div class="fc-cabeza"><div class="e19" style="flex:1"><h2 class="fc-titulo">' + h[0] + '</h2></div><button type="button" class="fc-volver" data-d-cerrar aria-label="Cerrar">✕</button></div>' + h[1] + '</aside>' : '';
   }
   function navMes(titulo, extra) {
-    var p = D.mes.split('-');
-    return '<div class="cal-barra"><h2 class="titulo-cal">' + esc(titulo || (MES_LARGO[+p[1] - 1] + ' ' + p[0])) + '</h2><div class="cal-paso"><button type="button" class="e112" data-d-mes="-1" aria-label="Mes anterior">‹</button><button type="button" class="e113" data-d-mes="0">Este mes</button><button type="button" class="e112" data-d-mes="1" aria-label="Mes siguiente">›</button>' + (extra || '') + '</div></div>';
+    var c = S().ctx();
+    return '<div class="cal-barra"><h2 class="titulo-cal">' + esc(titulo || c.periodoTxt || (c.desde + ' a ' + c.hasta)) + '</h2><div class="cal-paso">' + (extra || '') + '</div></div>';
   }
   function cabecera(titulo, sub) { return '<header><div class="e19"><h1 class="titulo-1">' + esc(titulo) + '</h1><span class="e30">' + sub + '</span></div></header>'; }
   function tabla(cab, filas, vacio) {
@@ -54,13 +51,13 @@
     var h = cabecera('Finanzas', 'Ingresos, gastos y lo que falta cobrar · USD' + (r.tasas && r.tasas.COP && c.id === 'plastia' ? ' · 1 USD = ' + Math.round(r.tasas.COP).toLocaleString('es-CO') + ' COP' : ''));
     h += navMes(null, '<button type="button" class="fin-boton" data-d-mov="ingreso">+ Ingreso</button><button type="button" class="fin-boton" data-d-mov="gasto">+ Gasto</button>' + (s ? '<button type="button" class="fin-boton" data-d-mov="transferencia">+ Transferencia</button>' : ''));
     var cards = [
-      t({ nombre: 'Cash collected', clave: true, valor: us(r.total_ingresos), sub: 'todo lo cobrado en el mes' }),
+      t({ nombre: 'Cash collected', clave: true, valor: us(r.total_ingresos), sub: 'todo lo cobrado en el período' }),
       t({ nombre: 'Gastos', valor: us(r.total_gastos), pct: r.total_ingresos ? Math.round(r.total_gastos / r.total_ingresos * 100) : null, sub: 'incluye ' + us(r.pauta_propia) + ' de pauta propia' }),
       t({ nombre: 'Flujo de caja neto', oro: r.flujo > 0, valor: us(r.flujo), sub: 'cobrado − gastos' }),
       t({ nombre: 'Por cobrar', clave: true, ambar: r.por_cobrar > 0, valor: us(r.por_cobrar), sub: us(r.vencido) + ' vencido', ir: ['Ver cobros', 'cobros'] })
     ];
     if (c.modelo === 'comision') {
-      cards.push(t({ nombre: 'Comisiones generadas', valor: us(r.comisiones.comision), sub: us(r.comisiones.comision_cobrada) + ' ya cobradas', ir: ['Ver bitácora', 'bitacora'] }));
+      cards.push(t({ nombre: 'Comisiones generadas', valor: us(r.comisiones.comision), sub: us(r.comisiones.comision_cobrada) + ' ya cobradas', ir: ['Ver cierres', 'cierres'] }));
       cards.push(t({ nombre: 'Closers por pagar', valor: us(r.comisiones.closer), sub: c.cobro.pctCloser + '% de la comisión de lo que cerraron' }));
     } else {
       cards.push(t({ nombre: 'Ganancia por socio', valor: us(r.flujo / (s ? s.socios.length : 1)), sub: (s ? s.socios.map(function (x) { return x.nombre + ' ' + x.pct + '%'; }).join(' · ') : '') }));
@@ -72,17 +69,17 @@
       var max = Math.max.apply(null, s.socios.map(function (x) { return Math.max(x.puso, x.parte); })) || 1;
       var aportes = '<div class="e33">' + s.socios.map(function (x) {
         return '<div class="fin-cat"><span class="fin-cat-n">' + esc(x.nombre) + (x.nombre === s.pagador ? ' · paga con su tarjeta' : ' · le transfiere a ' + esc(s.pagador)) + '</span><span class="rend-barra"><span style="width:' + Math.max(2, x.puso / max * 100) + '%"></span></span><span class="fin-cat-v">' + us(x.puso) + ' <small>de ' + us(x.parte) + '</small></span></div>';
-      }).join('') + '<p class="ini-nota">Pauta propia del mes: ' + us(r.pauta_propia) + ' (sale sola de Meta). Cada socio pone su ' + s.socios[0].pct + '%: lo que pagó cada uno, descontando lo que se transfirieron.</p></div>';
-      var trans = tabla([['Fecha'], ['De → a'], ['Nota'], ['Monto', 1]], s.transferencias.slice().reverse().map(function (x) { return '<tr><td>' + corta(x[0]) + '</td><td>' + esc(x[1]) + ' → ' + esc(x[2]) + '</td><td>' + esc(x[4]) + '</td><td class="rend-num">' + us(x[3]) + '</td></tr>'; }), 'Sin transferencias este mes.');
+      }).join('') + '<p class="ini-nota">Pauta propia del período: ' + us(r.pauta_propia) + ' (sale sola de Meta). Cada socio pone su ' + s.socios[0].pct + '%: lo que pagó cada uno, descontando lo que se transfirieron.</p></div>';
+      var trans = tabla([['Fecha'], ['De → a'], ['Nota'], ['Monto', 1]], s.transferencias.slice().reverse().map(function (x) { return '<tr><td>' + corta(x[0]) + '</td><td>' + esc(x[1]) + ' → ' + esc(x[2]) + '</td><td>' + esc(x[4]) + '</td><td class="rend-num">' + us(x[3]) + '</td></tr>'; }), 'Sin transferencias en el período.');
       h += '<div class="bloques">' + S().bloque('Pauta propia entre socios', aportes) + S().bloque('Transferencias ' + s.otro + ' → ' + s.pagador, trans) + '</div>';
     }
     var movs = r.movimientos.map(function (m) {
       return '<tr><td>' + corta(m.fecha) + '</td><td><span class="rend-estado" data-estado="' + (m.tipo === 'ingreso' ? 'cumple' : m.tipo === 'gasto' ? 'falta' : '') + '">' + ({ ingreso: 'Ingreso', gasto: 'Gasto', transferencia: 'Transferencia' })[m.tipo] + '</span></td><td>' + esc(m.categoria || (m.socio ? m.socio + ' → ' + m.socio_destino : '—')) + '</td><td>' + esc(m.concepto) + '</td><td class="rend-num">' + S().conUsd(m.monto, m.moneda, m.monto_usd) + '</td><td><button type="button" class="e126" data-d-borrar-mov="' + m.id + '">Quitar</button></td></tr>';
     });
-    h += '<section class="e22"><div class="e19"><h2 class="titulo-2">Movimientos del mes</h2><p class="e44">ingresos y gastos cargados a mano · los cobros pagados y la pauta propia entran solos</p></div><div class="caja">' +
-      tabla([['Fecha'], ['Tipo'], ['Categoría'], ['Concepto'], ['Monto', 1], ['']], movs, 'Todavía no cargaste movimientos este mes.') + '</div></section>';
+    h += '<section class="e22"><div class="e19"><h2 class="titulo-2">Movimientos del período</h2><p class="e44">ingresos y gastos cargados a mano · los cobros pagados y la pauta propia entran solos</p></div><div class="caja">' +
+      tabla([['Fecha'], ['Tipo'], ['Categoría'], ['Concepto'], ['Monto', 1], ['']], movs, 'Todavía no cargaste movimientos en el período.') + '</div></section>';
     var cob = r.cobros_pagados.map(function (x) { return '<tr><td>' + corta(x.pagado) + '</td><td><strong>' + esc(x.cuenta) + '</strong></td><td>' + CONCEPTO[x.concepto] + (x.periodo ? ' · ' + x.periodo : '') + '</td><td class="rend-num">' + S().conUsd(x.monto, x.moneda, x.monto_usd) + '</td></tr>'; });
-    h += '<section class="e22"><div class="e19"><h2 class="titulo-2">Cobros pagados en el mes</h2></div><div class="caja">' + tabla([['Pagado'], [cfg().voc.cuenta], ['Concepto'], ['Monto', 1]], cob, 'Ningún cobro marcado como pagado este mes.') + '</div></section>';
+    h += '<section class="e22"><div class="e19"><h2 class="titulo-2">Cobros pagados en el período</h2></div><div class="caja">' + tabla([['Pagado'], [cfg().voc.cuenta], ['Concepto'], ['Monto', 1]], cob, 'Ningún cobro marcado como pagado en el período.') + '</div></section>';
     return h;
   }
   function formMov(tipo) {
@@ -154,20 +151,20 @@
   // ---- Ventas de la agencia ----
   function vistaAgencia(r) {
     var c = cfg(), t = S().tarjeta, v = c.voc, fee = c.modelo === 'fee';
-    var h = cabecera(r.embudo, 'Tu propio embudo de venta: llamadas de la subcuenta propia en GHL, ' + v.cuentas.toLowerCase() + ' nuevos y lo que facturan · USD');
+    var h = cabecera('Cierres · ' + S().ctx().nombreCuenta, esc(r.embudo) + ': llamadas de la subcuenta propia en GHL, ' + v.cuentas.toLowerCase() + ' nuevos y lo que facturan · USD');
     h += navMes();
     h += '<div class="grilla" style="--n:4">' + [
-      t({ nombre: 'Llamadas agendadas', clave: true, valor: String(r.agendadas), sub: 'por fecha de la llamada · ' + r.desde_anuncios + ' creadas desde anuncios' }),
-      t({ nombre: 'Llamadas asistidas', valor: String(r.asistidas), pct: r.pct_asistencia == null ? null : Math.round(r.pct_asistencia), sub: 'de las pasadas' }),
-      t({ nombre: v.cuentas + ' nuevos', clave: true, valor: String(r.cierres), sub: 'alta en el mes · tasa de cierre ' + (r.tasa_cierre == null ? '—' : Math.round(r.tasa_cierre) + '%') }),
+      t({ nombre: 'Citas agendadas', clave: true, valor: String(r.agendadas), sub: 'agendadas en el período, una por contacto · ' + r.desde_anuncios + ' de anuncios · Meta dice ' + r.agendas_meta }),
+      t({ nombre: 'Costo por cita', valor: us(r.costo_cita), sub: us(r.gasto) + ' de pauta ÷ ' + r.agendadas + ' citas agendadas' }),
+      t({ nombre: 'Llamadas asistidas', valor: String(r.asistidas), pct: r.pct_asistencia == null ? null : Math.round(r.pct_asistencia), sub: 'de las ' + r.del_periodo + ' con fecha en el período (solo las ya pasadas)' }),
+      t({ nombre: v.cuentas + ' nuevos', clave: true, valor: String(r.cierres), sub: 'alta en el período · tasa de cierre ' + (r.tasa_cierre == null ? '—' : Math.round(r.tasa_cierre) + '%') }),
       t({ nombre: 'CAC', valor: us(r.cac), sub: 'pauta ÷ ' + v.cuentas.toLowerCase() + ' nuevos' }),
-      t({ nombre: 'Costo por llamada', valor: us(r.costo_cita), sub: us(r.gasto) + ' de pauta ÷ ' + r.desde_anuncios + ' creadas desde anuncios · ' + r.leads + ' leads' }),
       t({ nombre: 'Setups cobrados', valor: us(r.setups_cobrados), sub: us(r.setups_pendientes) + ' pendientes' }),
       t({ nombre: fee ? 'MRR' : v.cuentas + ' activos', clave: fee, valor: fee ? us(r.mrr) : String(r.activos), sub: fee ? r.activos + ' ' + v.cuentas.toLowerCase() + ' con fee' : 'con plan cargado' }),
-      t({ nombre: 'Llamadas de hoy', valor: String(r.agenda.hoy), sub: r.agenda.proximos_7 + ' en 7 días · ' + r.agenda.sin_marcar + ' sin marcar', ir: ['Ver agenda', 'ag-agenda'] })
+      t({ nombre: 'Llamadas de hoy', valor: String(r.agenda.hoy), sub: r.agenda.proximos_7 + ' en 7 días · ' + r.agenda.sin_marcar + ' sin marcar', ir: ['Ver citas', 'citas'] })
     ].join('') + '</div>';
     var filas = r.nuevos.map(function (x) { return '<tr><td><strong>' + esc(x.nombre) + '</strong></td><td>' + corta(x.alta) + '</td><td class="rend-num">' + us(x.setup) + '</td><td class="rend-num">' + us(x.fee) + '</td></tr>'; });
-    h += '<section class="e22"><div class="e19"><h2 class="titulo-2">' + esc(v.cuentas) + ' nuevos del mes</h2><p class="e44">se cuentan por la fecha de alta de su ficha</p></div><div class="caja">' + tabla([[v.cuenta], ['Alta'], ['Setup', 1], ['Fee', 1]], filas, 'Ningún alta este mes.') + '</div></section>';
+    h += '<section class="e22"><div class="e19"><h2 class="titulo-2">' + esc(v.cuentas) + ' nuevos del período</h2><p class="e44">se cuentan por la fecha de alta de su ficha</p></div><div class="caja">' + tabla([[v.cuenta], ['Alta'], ['Setup', 1], ['Fee', 1]], filas, 'Ningún alta en el período.') + '</div></section>';
     if (r.demo) h += '<p class="ini-nota">Llamadas y pauta de ejemplo hasta que el worker tenga acceso a la subcuenta propia en GHL y a Meta.</p>';
     return h;
   }
@@ -175,7 +172,7 @@
   // ---- Cargar y eventos ----
   function cargar() {
     var menu = D.menu, negocio = D.negocio;
-    var q = '?desde=' + rangoMes(D.mes)[0] + '&hasta=' + rangoMes(D.mes)[1];
+    var c = S().ctx(), q = '?desde=' + c.desde + '&hasta=' + c.hasta;
     var ruta = menu === 'finanzas' ? '/finanzas' + q : menu === 'cobros' ? '/cobros' : '/ventas-agencia' + q;
     return api(ruta).then(function (r) {
       if (D.menu !== menu || D.negocio !== negocio) return;
@@ -184,7 +181,6 @@
     }).catch(function (e) { if (D.menu) principal('<section class="caja ini-bloque"><h3 class="fin-h3">No se pudo cargar</h3><p class="e52" style="margin:0">' + esc(e.message) + '.</p></section>'); });
   }
   function mostrar(menu, negocio) {
-    if (D.negocio !== negocio || !D.mes) D.mes = hoyIso().slice(0, 7);
     D.menu = menu; D.negocio = negocio; cargar();
   }
   function num(s) { s = String(s || '').trim(); if (/,/.test(s) && /\./.test(s)) s = s.replace(/\./g, ''); s = s.replace(',', '.'); return s === '' ? null : Number(s); }
@@ -194,7 +190,6 @@
     var t = e.target.closest ? e.target : null; if (!t || !D.menu) return;
     var b;
     if (t.closest('[data-d-cerrar]')) { capa(''); return; }
-    if ((b = t.closest('[data-d-mes]'))) { var n = +b.getAttribute('data-d-mes'); D.mes = n ? moverMes(D.mes, n) : hoyIso().slice(0, 7); cargar(); return; }
     if ((b = t.closest('[data-d-mov]'))) { formMov(b.getAttribute('data-d-mov')); return; }
     if (t.closest('[data-d-cobro]')) { formCobro(); return; }
     if ((b = t.closest('[data-d-filtro]'))) { D.filtro = b.getAttribute('data-d-filtro') || null; principal(vistaCobros(D.datos)); return; }

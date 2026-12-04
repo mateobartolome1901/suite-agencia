@@ -23,7 +23,7 @@
 
   function vista(negocio, r) {
     var esc = S().esc, cfg = NEGOCIOS[negocio], voc = cfg.voc;
-    var h = '<header><div class="e19"><h1 class="titulo-1">Indicadores</h1><span class="e30">Metas y proyección del negocio que usan los demás menús</span></div></header>';
+    var h = '<header><div class="e19"><h1 class="titulo-1">Metas</h1><span class="e30">Metas y proyección del negocio que usan los demás menús</span></div></header>';
     h += '<div class="ind-intro"><p class="e52" style="margin:0;max-width:720px">Cargá acá las metas. El panel de campañas pinta el semáforo con los costos objetivo y Trazabilidad decide qué anuncios escalar o pausar. El calendario, Rendimiento e Inicio también van a leer de acá.</p>' +
       '<span class="e12" id="ind-ultimo">' + esc(ultimo(r.ultimo)) + '</span></div>';
     r.secciones.forEach(function (s) {
@@ -67,7 +67,7 @@
       window.dcPostRender();
     }).catch(function (e) {
       if (!actual) return;
-      principal.innerHTML = '<header><div class="e19"><h1 class="titulo-1">Indicadores</h1></div></header><section class="caja ini-bloque"><h3 class="fin-h3">No se pudieron cargar las metas</h3><p class="e52" style="margin:0">' + S().esc(e.message) + '.</p></section>';
+      principal.innerHTML = '<header><div class="e19"><h1 class="titulo-1">Metas</h1></div></header><section class="caja ini-bloque"><h3 class="fin-h3">No se pudieron cargar las metas</h3><p class="e52" style="margin:0">' + S().esc(e.message) + '.</p></section>';
     });
   }
 

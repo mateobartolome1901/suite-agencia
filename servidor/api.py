@@ -81,6 +81,12 @@ def _contexto(negocio):
             'embudo': nombre}
 
 
+def _solo_pedida(cuentas):
+    """Si el selector de arriba eligió un cliente (cuenta=<id>), solo ese."""
+    c = request.args.get('cuenta') or ''
+    return [x for x in cuentas if x['id'] == int(c)] if c.isdigit() else cuentas
+
+
 def _vacio():
     return {'gasto': [], 'citas': [], 'anuncios': [], 'cuentas': []}
 
@@ -168,7 +174,9 @@ def _limpiar(cuerpo):
 
 
 def _cuenta_publica(c, tokens):
-    x = {**c, 'tiene_token': bool(c['crm_location_id'] and c['crm_location_id'] in tokens)}
+    x = {**c, 'tiene_token': bool(c['crm_location_id'] and c['crm_location_id'] in tokens),
+         # comienzos de nombre de campaña que cuentan solos si la cuenta no tiene los suyos (solo la propia)
+         'prefijos_fabrica': list(NEGOCIOS[c['negocio']].get('prefijos_campana') or []) if c.get('propia') else []}
     for k in ('alta', 'baja'):
         x[k] = c[k].isoformat() if c.get(k) else None
     return x
@@ -472,7 +480,7 @@ def _mes_o_rango():
 @requiere('admin', 'vendedor', 'operador')
 @datos_de_cuentas
 def ventas_ver(negocio):
-    cuentas = [c for c in cuentas_visibles(usuario_actual(), negocio) if not c['propia']]
+    cuentas = _solo_pedida([c for c in cuentas_visibles(usuario_actual(), negocio) if not c['propia']])
     desde, hasta = _mes_o_rango()
     ids = {c['id'] for c in cuentas}
     m = current_app.motor
@@ -636,6 +644,20 @@ def cuentas_fuentes(negocio, cuenta_id):
             except ErrorMeta as e:
                 r['avisos'].append(str(e))
     return jsonify(r)
+
+
+@bp.post('/<negocio>/actualizar')
+@requiere('admin')
+def actualizar(negocio):
+    """Lee GHL y Meta ya (por ejemplo, después de elegir campañas o calendarios), sin esperar los 15 minutos."""
+    from . import worker
+    cfg, motor = current_app.cfg, current_app.motor
+    if cfg.TESTING:
+        worker.una_lectura(cfg, motor)
+    else:
+        import threading
+        threading.Thread(target=worker.una_lectura, args=(cfg, motor), name='lectura-manual', daemon=True).start()
+    return jsonify(ok=True), 202
 
 
 # ---- Dinero: cobros, movimientos, finanzas, inicio y ventas de la agencia ----
@@ -918,7 +940,7 @@ def items_editar(negocio, item_id):
 @datos_de_cuentas
 def semanal_ver(negocio):
     cfg = NEGOCIOS[negocio]
-    cuentas = [c for c in cuentas_visibles(usuario_actual(), negocio) if not c['propia']]
+    cuentas = _solo_pedida([c for c in cuentas_visibles(usuario_actual(), negocio) if not c['propia']])
     m = current_app.motor
     datos = agenda.datos_con_marcas(m, negocio) or {'gasto': [], 'citas': [], 'anuncios': [], 'cuentas': []}
     hoy = dt.date.fromisoformat(datos['hoy']) if datos.get('demo') else _hoy()
@@ -957,7 +979,7 @@ def semanal_ver(negocio):
 def rendimiento_ver(negocio):
     u = usuario_actual()
     cfg = NEGOCIOS[negocio]
-    cuentas = [c for c in cuentas_visibles(u, negocio) if not c['propia']]
+    cuentas = _solo_pedida([c for c in cuentas_visibles(u, negocio) if not c['propia']])
     d, h, hoy = _rango_param()
     m = current_app.motor
     t = dinero.tasas_de(m, negocio)

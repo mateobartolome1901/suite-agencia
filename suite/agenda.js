@@ -13,11 +13,12 @@
   function S() { return window.SUITE; }
   function esc(s) { return S().esc(s == null ? '' : s); }
   function voc() { var n = NEGOCIOS[A.negocio]; return A.ambito === 'agencia' ? Object.assign({}, n.voc, n.vocAgencia || {}) : n.voc; }
-  function esSeg() { return A.menu === 'seguimientos' || A.menu === 'ag-seguimientos'; }
-  function esCal() { return A.menu === 'calendario' || A.menu === 'ag-agenda'; }
-  function tituloCal() { return A.ambito === 'agencia' ? 'Agenda de ventas' : 'Citas de ' + voc().cuentas.toLowerCase(); }
-  function tituloSeg() { return A.ambito === 'agencia' ? 'Seguimientos de ventas' : 'Seguimientos'; }
-  function conAmbito(ruta) { return A.ambito === 'agencia' ? ruta + (ruta.indexOf('?') >= 0 ? '&' : '?') + 'ambito=agencia' : ruta; }
+  function esSeg() { return A.menu === 'seguimientos'; }
+  function esCal() { return A.menu === 'citas'; }
+  function tituloCal() { return 'Citas · ' + S().ctx().nombreCuenta; }
+  function tituloSeg() { return 'Seguimientos · ' + S().ctx().nombreCuenta; }
+  // la cuenta de la barra de arriba (nuestra empresa, todos los clientes o uno)
+  function conAmbito(ruta) { return ruta + (ruta.indexOf('?') >= 0 ? '&' : '?') + 'cuenta=' + encodeURIComponent(S().ctx().cuenta); }
   // Fechas como texto ISO (aaaa-mm-dd) para no depender de la zona del navegador
   function f2d(s) { var p = s.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
   function d2f(d) { return d.toISOString().slice(0, 10); }
@@ -61,6 +62,54 @@
     h += '<div class="kpi-cuerpo"><div class="kpi-valores"><div class="kpi-valor">' + esc(o.valor) + (o.pct != null ? ' <span class="kpi-pct">' + o.pct + '</span>' : '') + '</div><div class="kpi-sub">' + esc(o.sub || '') + '</div></div>';
     if (o.meta) h += '<span class="kpi-meta" data-estado="' + o.meta[1] + '">' + esc(o.meta[0]) + '</span><span class="juego-barra" data-estado="' + o.meta[1] + '"><span style="width:' + o.meta[2] + '%"></span></span>';
     return h + '</div></article>';
+  }
+
+  // ---- Tarjetas de Citas: elegibles y ordenables por cuenta (se guardan en la cuenta, como en Campañas) ----
+  function vtxt(x) { return x == null ? '—' : String(x); }
+  function sub(o) { return 'vs ' + o + ' mismo tramo ant.'; }
+  var CAT_CITAS = {
+    agendadas: function (r, k) { return kpi({ nombre: 'Citas agendadas', clave: true, valor: vtxt(k.agendadas.valor), sub: sub(k.agendadas.anterior), vari: vari(k.agendadas.cambio) }); },
+    del_periodo: function (r, k) { return kpi({ nombre: 'Citas del período', valor: vtxt(k.del_periodo.valor), sub: 'por fecha de la reunión · ' + sub(k.del_periodo.anterior), vari: vari(k.del_periodo.cambio) }); },
+    asistio: function (r, k) { return kpi({ nombre: 'Asistieron', clave: true, valor: vtxt(k.asistio.valor), sub: sub(k.asistio.anterior), vari: vari(k.asistio.cambio) }); },
+    pct_asistencia: function (r, k) { return kpi({ nombre: '% de asistencia', clave: true, valor: pctTxt(k.pct_asistencia.valor), sub: 'de las que ya pasaron · ' + sub(pctTxt(k.pct_asistencia.anterior)), vari: vari(k.pct_asistencia.cambio), meta: contraMeta(k.pct_asistencia.valor, r.metas.pct_asistencia) }); },
+    no_asistio: function (r, k) { return kpi({ nombre: 'No se presentaron', valor: vtxt(k.no_asistio.valor), sub: sub(k.no_asistio.anterior), vari: vari(k.no_asistio.cambio, true) }); },
+    canceladas: function (r, k) { return kpi({ nombre: 'Cancelaciones', valor: vtxt(k.canceladas.valor), sub: sub(k.canceladas.anterior), vari: vari(k.canceladas.cambio, true) }); },
+    califica: function (r, k) { return kpi({ nombre: 'Calificadas', valor: vtxt(k.califica.valor), pct: k.asistio.valor ? Math.round(k.califica.valor / k.asistio.valor * 100) + '%' : null, sub: sub(k.califica.anterior), vari: vari(k.califica.cambio) }); },
+    avanza: function (r, k, v) { return kpi({ nombre: A.ambito === 'agencia' ? 'Avanzan al cierre' : v.citasPrincipales + ' agendadas', valor: vtxt(k.avanza.valor), pct: k.asistio.valor ? Math.round(k.avanza.valor / k.asistio.valor * 100) + '%' : null, sub: sub(k.avanza.anterior), vari: vari(k.avanza.cambio) }); },
+    pct_cierre: function (r, k) { return kpi({ nombre: 'Tasa de cierre efectiva', clave: true, valor: pctTxt(k.pct_cierre.valor), sub: 'avanzan ÷ asistieron · ' + sub(pctTxt(k.pct_cierre.anterior)), vari: vari(k.pct_cierre.cambio), meta: contraMeta(k.pct_cierre.valor, r.metas.pct_cierre) }); },
+    sin_marcar: function (r) { return kpi({ nombre: 'Sin marcar', valor: vtxt(r.secundarias.sin_marcar), sub: 'ya pasaron y siguen sin estado' }); },
+    seguimientos: function (r) { return kpi({ nombre: 'Seguimientos activos', valor: vtxt(r.secundarias.seguimientos), sub: r.secundarias.vencidos + ' vencidos' }); }
+  };
+  var NOMBRES_CITAS = { agendadas: 'Citas agendadas', del_periodo: 'Citas del período', asistio: 'Asistieron', pct_asistencia: '% de asistencia', no_asistio: 'No se presentaron',
+    canceladas: 'Cancelaciones', califica: 'Calificadas', avanza: 'Avanzan', pct_cierre: 'Tasa de cierre efectiva', sin_marcar: 'Sin marcar', seguimientos: 'Seguimientos activos' };
+  var FABRICA_CITAS = ['agendadas', 'asistio', 'pct_asistencia', 'califica', 'avanza', 'pct_cierre'];
+  function dondeTarjetas() {
+    var c = S().ctx(), propia = S().cuentas().filter(function (x) { return x.propia; })[0];
+    if (c.cuentaInfo) return { cuenta: c.cuentaInfo, clave: 'citas' };
+    if (c.cuenta === 'clientes' && propia) return { cuenta: propia, clave: 'clientes.citas' };
+    return null;
+  }
+  function tarjetasElegidas() {
+    var d = dondeTarjetas(), l = d && d.cuenta.tarjetas && d.cuenta.tarjetas[d.clave];
+    return (l && l.length ? l : FABRICA_CITAS).filter(function (x) { return CAT_CITAS[x]; });
+  }
+  function editorTarjetas() {
+    var lista = tarjetasElegidas(), resto = Object.keys(CAT_CITAS).filter(function (x) { return lista.indexOf(x) < 0; });
+    return '<section class="caja ini-bloque"><div class="ini-bloque-cab"><h3 class="fin-h3">Tarjetas de ' + esc(S().ctx().nombreCuenta) + '</h3><button class="kpi-ir" type="button" data-ta-fabrica>Volver a las de fábrica</button></div>' +
+      '<div class="tj-editor">' + lista.concat(resto).map(function (x) {
+        var on = lista.indexOf(x) >= 0, i = lista.indexOf(x);
+        return '<div class="tj-fila"><label><input type="checkbox" data-ta-on="' + x + '"' + (on ? ' checked' : '') + '>' + esc(NOMBRES_CITAS[x]) + '</label>' +
+          '<button type="button" data-ta-mover="' + x + '" data-ta-dir="-1" aria-label="Subir"' + (on && i > 0 ? '' : ' disabled') + '>↑</button>' +
+          '<button type="button" data-ta-mover="' + x + '" data-ta-dir="1" aria-label="Bajar"' + (on && i < lista.length - 1 ? '' : ' disabled') + '>↓</button></div>';
+      }).join('') + '</div><div><button class="fin-boton" type="button" data-ta-editar>Listo</button></div></section>';
+  }
+  function guardarTarjetas(lista) {
+    var d = dondeTarjetas(); if (!d) return;
+    var tj = Object.assign({}, d.cuenta.tarjetas || {});
+    if (lista) tj[d.clave] = lista; else delete tj[d.clave];
+    d.cuenta.tarjetas = tj;
+    principal(vistaCalendario());
+    api('/cuentas/' + d.cuenta.id, 'PATCH', { tarjetas: tj }).catch(function () { /* queda en pantalla; se reintenta al próximo cambio */ });
   }
 
   // ---- Calendario ----
@@ -158,17 +207,13 @@
 
   function vistaCalendario() {
     var r = A.datos, k = r.kpi, v = voc(), cfg = NEGOCIOS[A.negocio], hoy = r.hoy, s = r.secundarias;
-    var h = '<header><div class="e19"><h1 class="titulo-1">' + esc(tituloCal()) + '</h1><span class="e30">' + (A.ambito === 'agencia' ? 'llamadas de venta de ' + esc(NEGOCIOS[A.negocio].corto || NEGOCIOS[A.negocio].nombre) + ' · ' : '') + corta(r.desde) + (r.hasta !== r.desde ? ' – ' + corta(r.hasta) : '') + ' · GHL · por fecha de la cita · hoy ' + corta(hoy) + '</span></div>' +
-      '<div class="cab-filtros e36"><button class="btn-sec" type="button" disabled title="Selector de ' + esc(v.cuentas.toLowerCase()) + ': próxima entrega">' + esc(v.cuentas) + ': Todas (' + r.cuentas_disponibles.length + ')</button></div></header>';
-    var cards = [
-      kpi({ nombre: 'Citas agendadas', clave: true, valor: String(k.agendadas.valor), sub: 'vs ' + k.agendadas.anterior + ' mismo tramo ant.', vari: vari(k.agendadas.cambio) }),
-      kpi({ nombre: 'Citas asistidas', clave: true, valor: String(k.asistio.valor), sub: 'vs ' + k.asistio.anterior + ' mismo tramo ant.', vari: vari(k.asistio.cambio) }),
-      kpi({ nombre: '% asistencia', clave: true, valor: pctTxt(k.pct_asistencia.valor), sub: 'vs ' + pctTxt(k.pct_asistencia.anterior) + ' mismo tramo ant.', vari: vari(k.pct_asistencia.cambio), meta: contraMeta(k.pct_asistencia.valor, r.metas.pct_asistencia) }),
-      kpi({ nombre: 'Calificadas', valor: String(k.califica.valor), pct: k.asistio.valor ? Math.round(k.califica.valor / k.asistio.valor * 100) + '%' : null, sub: 'vs ' + k.califica.anterior + ' mismo tramo ant.', vari: vari(k.califica.cambio) }),
-      kpi({ nombre: A.ambito === 'agencia' ? 'Avanzan al cierre' : v.citasPrincipales + ' agendadas', valor: String(k.avanza.valor), pct: k.agendadas.valor ? Math.round(k.avanza.valor / k.agendadas.valor * 100) + '%' : null, sub: 'vs ' + k.avanza.anterior + ' mismo tramo ant.', vari: vari(k.avanza.cambio) }),
-      kpi({ nombre: 'Tasa de cierre efectiva', clave: true, valor: pctTxt(k.pct_cierre.valor), sub: 'vs ' + pctTxt(k.pct_cierre.anterior) + ' mismo tramo ant.', vari: vari(k.pct_cierre.cambio), meta: contraMeta(k.pct_cierre.valor, r.metas.pct_cierre) })
-    ];
-    h += '<section class="e22"><div class="e136"><div class="e19"><h2 class="titulo-2">Indicadores de la agenda</h2></div></div><div class="grilla" style="--n:6">' + cards.join('') + '</div></section>';
+    var h = '<header><div class="e19"><h1 class="titulo-1">' + esc(tituloCal()) + '</h1><span class="e30">' + esc(r.embudo) + ' · GHL · hoy ' + corta(hoy) + '</span></div>' +
+      (S().sesion() && S().sesion().rol === 'admin' && dondeTarjetas() ? '<div class="cab-filtros e36"><button class="btn-sec" type="button" data-ta-editar aria-expanded="' + !!A.editar + '">Personalizar tarjetas</button></div>' : '') + '</header>';
+    var cards = tarjetasElegidas().map(function (x) { return CAT_CITAS[x](r, k, v); });
+    if (A.editar) h += editorTarjetas();
+    h += '<section class="e22"><div class="e136"><div class="e19"><h2 class="titulo-2">Indicadores · ' + corta(r.kdesde) + (r.khasta !== r.kdesde ? ' – ' + corta(r.khasta) : '') + '</h2>' +
+      '<p class="e44">el período de arriba · citas agendadas = mismas que en Campañas (por fecha en que se agendaron, una por contacto) · asistencia y resultado por fecha de la cita</p></div></div>' +
+      '<div class="grilla" style="--n:' + Math.min(6, Math.max(3, cards.length)) + '">' + cards.join('') + '</div></section>';
     var pas = s.pasadas;
     h += S().secundarias('agenda', [
       S().secItem('No asistieron', String(s.no_asistio), 'de las pasadas', pas ? Math.round(s.no_asistio / pas * 100) : null),
@@ -178,7 +223,7 @@
       S().secItem('Próximas citas', String(s.pendientes_7), s.pendientes_hoy + ' hoy · ' + s.pendientes_7 + ' de hoy a 7 días'),
       S().secItem('Sin marcar', String(s.sin_marcar), 'ya pasaron y siguen sin estado'),
       S().secItem('Seguimientos activos', String(s.seguimientos), s.vencidos + ' vencidos')
-    ], ['Ver seguimientos', A.ambito === 'agencia' ? 'ag-seguimientos' : 'seguimientos']);
+    ], ['Ver seguimientos', 'seguimientos']);
     var mapa = porDia(r.citas), dias = [];
     for (var d = r.desde; d <= r.hasta; d = suma(d, 1)) dias.push(d);
     var seg = '<div class="seg" role="group" aria-label="Vista">' + [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes']].map(function (x) { return '<button type="button" data-a-vista="' + x[0] + '" aria-pressed="' + (A.vista === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>';
@@ -291,7 +336,7 @@
     if (esSeg()) {
       return api(conAmbito('/seguimientos')).then(function (r) { if (A.menu !== menu || A.negocio !== negocio) return; A.seg = r; principal(vistaSeg(r)); }).catch(error);
     }
-    var q = A.ref ? '?desde=' + rango()[0] + '&hasta=' + rango()[1] : '';
+    var c = S().ctx(), q = '?kdesde=' + c.desde + '&khasta=' + c.hasta + (A.ref ? '&desde=' + rango()[0] + '&hasta=' + rango()[1] : '');
     return api(conAmbito('/agenda' + q)).then(function (r) {
       if (A.menu !== menu || A.negocio !== negocio) return;
       A.datos = r; if (!A.ref) A.ref = r.hoy;
@@ -305,7 +350,7 @@
     principal('<header><div class="e19"><h1 class="titulo-1">' + esc(esSeg() ? tituloSeg() : tituloCal()) + '</h1></div></header><section class="caja ini-bloque"><h3 class="fin-h3">No se pudo cargar la agenda</h3><p class="e52" style="margin:0">' + esc(e.message) + '.</p></section>');
   }
   function mostrar(menu, negocio) {
-    var ambito = menu.indexOf('ag-') === 0 ? 'agencia' : 'clientes';
+    var ambito = S().ctx().propia ? 'agencia' : 'clientes';
     if (A.negocio !== negocio || A.ambito !== ambito) { A.ref = null; A.busca = ''; A.segBusca = ''; A.datos = null; A.seg = null; }
     A.menu = menu; A.negocio = negocio; A.ambito = ambito;
     cargar();
@@ -343,6 +388,13 @@
       return;
     }
     if (!A.datos || !esCal()) return;
+    if (t.closest('[data-ta-editar]')) { A.editar = !A.editar; principal(vistaCalendario()); return; }
+    if (t.closest('[data-ta-fabrica]')) { guardarTarjetas(null); return; }
+    if ((b = t.closest('[data-ta-mover]'))) {
+      var l = tarjetasElegidas().slice(), kk = b.getAttribute('data-ta-mover'), i = l.indexOf(kk), j = i + (+b.getAttribute('data-ta-dir'));
+      if (i >= 0 && j >= 0 && j < l.length) { l[i] = l[j]; l[j] = kk; guardarTarjetas(l); }
+      return;
+    }
     if ((b = t.closest('[data-a-vista]'))) { A.vista = b.getAttribute('data-a-vista'); SONIDO.sonar('menu'); cargar(); return; }
     if ((b = t.closest('[data-a-paso]'))) {
       var p = +b.getAttribute('data-a-paso');
@@ -353,6 +405,13 @@
       cargar(); return;
     }
     if ((b = t.closest('[data-a-dia]'))) { A.ref = b.getAttribute('data-a-dia'); A.vista = 'dia'; SONIDO.sonar('menu'); cargar(); return; }
+  });
+  document.addEventListener('change', function (e) {
+    var t = e.target; if (!A.menu || !esCal() || !t.hasAttribute || !t.hasAttribute('data-ta-on')) return;
+    var l = tarjetasElegidas().slice(), kk = t.getAttribute('data-ta-on');
+    if (t.checked && l.indexOf(kk) < 0) l.push(kk);
+    if (!t.checked) l = l.filter(function (x) { return x !== kk; });
+    if (l.length) guardarTarjetas(l);
   });
   document.addEventListener('input', function (e) {
     if (e.target.id === 'a-busca') {
@@ -379,10 +438,8 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && A.ficha) cerrarFicha(); });
 
   window.MENUS_API = window.MENUS_API || {};
-  window.MENUS_API.calendario = mostrar;
+  window.MENUS_API.citas = mostrar;
   window.MENUS_API.seguimientos = mostrar;
-  window.MENUS_API['ag-agenda'] = mostrar;
-  window.MENUS_API['ag-seguimientos'] = mostrar;
   var salir = window.MENUS_API_SALIR;
   window.MENUS_API_SALIR = function () { A.menu = null; A.datos = null; A.seg = null; if (A.ficha) cerrarFicha(); if (salir) salir(); };
 })();

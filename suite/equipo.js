@@ -37,15 +37,16 @@
   // ---------- Ficha de cuentas ----------
   function vistaCuentas(lista) {
     var c = cfg(), v = c.voc, admin = S().sesion().rol === 'admin';
-    var h = cab('Ficha de ' + v.cuentas.toLowerCase(), 'Cada ' + esc(v.cuenta.toLowerCase()) + ' con su subcuenta de GHL, su cuenta publicitaria, qué calendarios y campañas cuentan, su moneda y su plan', admin ? '<button type="button" class="fin-boton" data-e-cuenta="nueva">+ Nueva ' + esc(v.cuenta.toLowerCase()) + '</button>' : '');
+    var h = cab('Cuentas y conexiones', 'Cada cuenta (la nuestra y cada ' + esc(v.cuenta.toLowerCase()) + ') con su GHL, Meta y YouTube, qué calendarios y campañas cuentan, su moneda y su plan', admin ? '<button type="button" class="fin-boton" data-e-cuenta="nueva">+ Nueva ' + esc(v.cuenta.toLowerCase()) + '</button>' : '');
     var filas = lista.map(function (x) {
-      var fuentes = (x.calendarios || []).length + ' cal. · ' + ((x.campanas || []).length ? x.campanas.length + ' camp.' : 'todas las campañas');
+      var pref = (x.campanas_prefijos || []).length ? x.campanas_prefijos : (x.prefijos_fabrica || []);
+      var fuentes = (x.calendarios || []).length + ' cal. · ' + ((x.campanas || []).length ? x.campanas.length + ' camp.' + (pref.length ? ' + ' : '') : '') + (pref.length ? 'empiezan con «' + pref.join('», «') + '»' : (x.campanas || []).length ? '' : 'todas las campañas');
       return '<tr data-e-cuenta="' + x.id + '" style="cursor:pointer"><td><strong>' + esc(x.nombre) + '</strong>' + (x.propia ? ' <span class="rend-estado" data-estado="cumple">Propia</span>' : '') + (x.activo ? '' : ' <span class="rend-estado">Inactiva</span>') + '</td><td class="e30">' + esc(x.grupo || '') + '</td>' +
         '<td>' + (x.crm_location_id ? '<span class="rend-estado" data-estado="' + (x.tiene_token ? 'cumple' : 'cerca') + '">' + (x.tiene_token ? 'Conectada' : 'Falta token') + '</span>' : '<span class="rend-estado" data-estado="falta">Sin subcuenta</span>') + '</td>' +
-        '<td>' + ((x.meta_cuentas || []).length ? esc(x.meta_cuentas.join(', ')) : '—') + '</td><td>' + fuentes + '</td><td>' + esc(x.moneda || 'USD') + '</td><td class="rend-num">' + (x.plan_fee ? us(x.plan_fee) + '/mes' : x.plan_setup ? us(x.plan_setup) + ' setup' : '—') + '</td></tr>';
+        '<td>' + ((x.meta_cuentas || []).length ? '<span class="rend-estado" data-estado="cumple">' + esc(x.meta_cuentas.join(', ')) + '</span>' : '—') + '</td><td>' + ((x.youtube_cuentas || []).length ? '<span class="rend-estado" data-estado="cumple">' + x.youtube_cuentas.length + ' canal' + (x.youtube_cuentas.length > 1 ? 'es' : '') + '</span>' : '—') + '</td><td><span class="nav-proceso">En proceso</span></td><td>' + fuentes + '</td><td>' + esc(x.moneda || 'USD') + '</td><td class="rend-num">' + (x.plan_fee ? us(x.plan_fee) + '/mes' : x.plan_setup ? us(x.plan_setup) + ' setup' : '—') + '</td></tr>';
     });
-    h += '<div class="caja">' + tabla([[v.cuenta], ['Grupo'], ['GHL'], ['Meta'], ['Fuentes'], ['Moneda'], ['Plan', 1]], filas, 'Todavía no hay ' + v.cuentas.toLowerCase() + '.') + '</div>';
-    h += '<p class="ini-nota">La subcuenta y la cuenta publicitaria pueden tener cosas de otros negocios: en cada ficha elegí qué calendarios y qué campañas cuentan. Si no elegís calendarios, se reconocen por el nombre; si no elegís campañas, cuentan todas.</p>';
+    h += '<div class="caja">' + tabla([['Cuenta'], ['Grupo'], ['GHL'], ['Meta'], ['YouTube'], ['Fathom'], ['Qué cuenta'], ['Moneda'], ['Plan', 1]], filas, 'Todavía no hay ' + v.cuentas.toLowerCase() + '.') + '</div>';
+    h += '<p class="ini-nota">La subcuenta y la cuenta publicitaria pueden tener cosas de otros negocios: en cada ficha elegí qué calendarios y qué campañas cuentan. Si no elegís calendarios, se reconocen por el nombre. Una campaña cuenta si la elegiste o si su nombre empieza con alguno de los prefijos; sin nada elegido, cuentan todas. También se puede cambiar desde Publicidad › Campañas › «Qué cuenta».</p>';
     return h;
   }
   function editorCuenta(x) {
@@ -180,13 +181,13 @@
       throw e;
     });
     else if (menu === 'usuarios') p = api('/usuarios', 'GET', null, true).then(function (r) { E.datos = r; return vistaUsuarios(r); });
-    else if (menu === 'rendimiento') p = api('/rendimiento').then(vistaRendimiento);
-    else if (menu === 'semanal') p = api('/semanal').then(vistaSemanal);
-    else p = api('/conversaciones' + (E.cuentaConv ? '?cuenta_id=' + E.cuentaConv : '')).then(function (r) { E.datos = r; return vistaConv(r); });
+    else if (menu === 'rendimiento') p = api('/rendimiento' + S().q()).then(vistaRendimiento);
+    else if (menu === 'semanal') p = api('/semanal' + S().q()).then(vistaSemanal);
+    else p = api('/conversaciones' + (E.cuentaConv || /^\d+$/.test(String(S().ctx().cuenta)) ? '?cuenta_id=' + (E.cuentaConv || S().ctx().cuenta) : '')).then(function (r) { E.datos = r; return vistaConv(r); });
     return p.then(function (h) { if (E.menu === menu && E.negocio === negocio) principal(h); })
       .catch(function (e) { if (E.menu) principal('<section class="caja ini-bloque"><h3 class="fin-h3">No se pudo cargar</h3><p class="e52" style="margin:0">' + esc(e.message) + '.</p></section>'); });
   }
-  function mostrar(menu, negocio) { if (E.negocio !== negocio) { E.cuentaConv = null; E.conv = null; } E.menu = menu; E.negocio = negocio; cargar(); }
+  function mostrar(menu, negocio) { var cc = String(S().ctx().cuenta); if (E.negocio !== negocio || (E.ctxConv && E.ctxConv !== cc)) { E.cuentaConv = null; E.conv = null; } E.ctxConv = cc; E.menu = menu; E.negocio = negocio; cargar(); }
   function num(s) { s = String(s || '').trim(); if (/,/.test(s) && /\./.test(s)) s = s.replace(/\./g, ''); s = s.replace(',', '.'); return s === '' ? null : Number(s); }
 
   document.addEventListener('click', function (e) {

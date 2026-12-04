@@ -118,7 +118,7 @@ def test_worker_filtra_campanas_y_pasa_a_usd(tmp_path):
     cuentas = [{'id': 1, 'nombre': 'Realtor', 'grupo': '', 'propia': False, 'crm_location_id': '', 'meta_cuentas': ['act_1'],
                 'youtube_cuentas': [], 'campanas': [{'id': 'c1', 'nombre': 'TPA'}]}]
     datos, _, _ = worker.armar(cfg, 'tpa', cuentas, dt.date(2026, 11, 17), meta=MetaFalsa(), tasas={'USD': 1, 'COP': 4000})
-    assert datos['gasto'] == [['2026-11-15', 0, 100.0, 1, 1, 1]]
+    assert datos['gasto'] == [['2026-11-15', 0, 100.0, 1, 1, 1, 0]]
 
 
 def test_tasa_manual_manda(app):

@@ -24,6 +24,37 @@ def hoy_negocio(cfg):
     return dt.datetime.now(ZoneInfo(cfg.ZONA_HORARIA)).date()
 
 
+def prefijos_de(negocio, cuenta):
+    """Comienzos de nombre de campaña que cuentan solos. Si la cuenta no tiene, la propia usa los del negocio."""
+    propios = [p for p in (cuenta.get('campanas_prefijos') or []) if p and p.strip()]
+    if propios:
+        return propios
+    return list(NEGOCIOS[negocio].get('prefijos_campana') or []) if cuenta.get('propia') else []
+
+
+def campana_cuenta(fila, elegidas, prefijos):
+    """Sin nada elegido cuentan todas; si no, las elegidas a mano y las que empiezan con un prefijo."""
+    if not elegidas and not prefijos:
+        return True
+    if fila.get('campaign_id') in elegidas:
+        return True
+    nombre = ghl_mod.normalizar(fila.get('campaign_name', ''))
+    return any(nombre.startswith(ghl_mod.normalizar(p)) for p in prefijos)
+
+
+def marcar_repetidas(citas, privado):
+    """Cada contacto cuenta una sola vez por cuenta y tipo de calendario: la primera cita que agendó. Las siguientes
+    (segunda reunión, reprogramaciones cargadas como cita nueva) se marcan con 1 en la posición 7."""
+    orden = sorted(range(len(citas)), key=lambda i: (citas[i][2], citas[i][0], citas[i][1]))
+    vistos = set()
+    for i in orden:
+        contacto = privado[i][2] if i < len(privado) else None
+        k = (citas[i][3], citas[i][4], contacto)
+        rep = 1 if contacto and k in vistos else 0
+        vistos.add(k)
+        citas[i].append(rep)
+
+
 def armar(cfg, negocio, cuentas, hoy, meta=None, youtube=None, crear_ghl=None, tasas=None):
     """Arma (datos, privado, avisos) para un negocio. Un error en una cuenta no corta las demás: queda en avisos."""
     desde, hasta = hoy - dt.timedelta(days=cfg.DIAS), hoy + dt.timedelta(days=cfg.DIAS_PROXIMOS)
@@ -53,15 +84,16 @@ def armar(cfg, negocio, cuentas, hoy, meta=None, youtube=None, crear_ghl=None, t
                 avisos.append(f'{c["nombre"]}: falta configurar el acceso a {plataforma}')
                 continue
             elegidas = {x['id'] for x in (c.get('campanas') or []) if x.get('id')}
+            prefijos = prefijos_de(negocio, c)
             try:
                 # el gasto se guarda en USD: la cuenta publicitaria puede estar en pesos
                 mon = cliente.moneda(cuenta_ads) if plataforma == 'meta' and hasattr(cliente, 'moneda') else 'USD'
                 for f in cliente.insights(cuenta_ads, desde, hoy):
-                    if elegidas and f.get('campaign_id') not in elegidas:
+                    if not campana_cuenta(f, elegidas, prefijos):
                         continue  # campaña de otro negocio en la misma cuenta publicitaria
                     i = anuncio(c['id'], f['ad_id'], f['ad_name'], f['campaign_name'], f['adset_name'], plataforma)
                     g = monedas.a_usd(f['gasto'], mon, tasas or monedas.RESPALDO)
-                    gasto.append([f['fecha'], i, round(g, 2), f['impresiones'], f['clics'], f['leads']])
+                    gasto.append([f['fecha'], i, round(g, 2), f['impresiones'], f['clics'], f['leads'], f.get('agendas', 0)])
             except (ErrorMeta, ErrorYouTube) as e:
                 avisos.append(f'{c["nombre"]}: {e}')
         loc = c.get('crm_location_id')
@@ -89,6 +121,7 @@ def armar(cfg, negocio, cuentas, hoy, meta=None, youtube=None, crear_ghl=None, t
         except ghl_mod.ErrorCRM as e:
             avisos.append(f'{c["nombre"]}: {e}')
 
+    marcar_repetidas(citas, privado)
     datos = {'negocio': negocio, 'hoy': hoy.isoformat(), 'actualizado': db.ahora().isoformat() + 'Z',
              'cuentas': [{'id': c['id'], 'nombre': c['nombre'], 'grupo': c.get('grupo'), 'propia': c.get('propia', False)} for c in cuentas],
              'anuncios': anuncios, 'gasto': gasto, 'citas': citas, 'demo': False}

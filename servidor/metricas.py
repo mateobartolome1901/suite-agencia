@@ -1,29 +1,37 @@
-"""Métricas del Panel de campañas y de Trazabilidad, calculadas sobre datos.json (lo que publica el worker).
+"""Métricas de Campañas (Publicidad), calculadas sobre datos.json (lo que publica el worker). Todas las pantallas
+(Inicio, Campañas, Citas, Cierres) usan estas mismas definiciones: ver GLOSARIO.
 
 Formato de datos (compacto, sin datos personales):
   cuentas:  [{id, nombre, grupo, propia, objetivo}]
   anuncios: [{id, nombre, campana, conjunto, cuenta_id, plataforma}]
-  gasto:    [[fecha, i_anuncio, gasto, impresiones, clics, leads]]
-  citas:    [[fecha_cita, minuto, fecha_creada, cuenta_id, tipo, estado, i_anuncio]]   (i_anuncio = -1 si no trae anuncio)
-Estados: asistio, no_asistio, cancelada, confirmada (pendiente o sin marcar), reprogramada.
+  gasto:    [[fecha, i_anuncio, gasto, impresiones, clics, leads, agendas_meta]]
+  citas:    [[fecha_cita, minuto, fecha_creada, cuenta_id, tipo, estado, i_anuncio, repetida]]
+            (i_anuncio = -1 si no trae anuncio; repetida = 1 si el contacto ya había agendado antes)
+Estados: asistio, no_asistio, cancelada, confirmada (pendiente o sin marcar).
 """
 import datetime as dt
 
-# Glosario único: el diseño nunca cambia un nombre ni una definición.
+# Glosario único: una sola definición por métrica, la misma en todas las pantallas.
 GLOSARIO = {
-    'Gasto': 'Inversión en anuncios (Meta y YouTube) en el período.',
+    'Período': 'El que elegís arriba (igual en todas las pantallas). Fechas en la zona horaria del negocio.',
+    'Gasto': 'Inversión en anuncios (Meta y YouTube) en el período, solo de las campañas que cuentan para la cuenta '
+             '(elegidas a mano o por el comienzo del nombre).',
+    'Citas agendadas': 'Citas que se agendaron en el período (por fecha en que se agendaron) en los calendarios elegidos. '
+                       'Cada contacto cuenta una vez: la segunda reunión no es una cita nueva. Los contactos de prueba no cuentan.',
+    'Costo por cita': 'Gasto ÷ citas agendadas.',
+    'De anuncios': 'Citas agendadas cuyo contacto trae el anuncio de origen.',
+    'Agendas según Meta': 'Las agendas que Meta atribuye a las campañas (evento Schedule o conversión personalizada). Sirve para cruzar contra el calendario.',
     'Leads': 'Leads que reporta la plataforma de anuncios en el período.',
-    'Citas creadas': 'Citas del primer paso del embudo creadas en el período por contactos que vienen de un anuncio.',
     'Costo por lead': 'Gasto ÷ leads.',
-    'Costo por cita': 'Gasto ÷ citas creadas.',
-    '% de agendamiento': 'Citas creadas ÷ leads.',
-    'Citas pasadas': 'Citas con fecha en el período que ya pasaron y tienen estado (asistió, no se presentó o canceló). Son la base de las tasas.',
+    '% de agendamiento': 'Citas agendadas ÷ leads.',
+    'Citas del período': 'Citas con fecha (de la reunión) dentro del período, de cualquier contacto.',
+    'Citas pasadas': 'Citas del período que ya pasaron y tienen estado (asistió, no se presentó o canceló). Son la base de las tasas.',
     '% de asistencia': 'Asistieron ÷ citas pasadas.',
     'Costo por asistencia': 'Gasto ÷ citas que asistieron.',
-    'Sin marcar': 'Citas que ya pasaron y siguen sin estado en el CRM.',
+    'Sin marcar': 'Citas del período que ya pasaron y siguen sin estado (ni en GHL ni en la suite).',
     'Veredicto': 'Escalar: costo por cita ≤ 80% del objetivo con 3 citas o más. Mantener: hasta el objetivo. '
                  'Revisar: hasta el doble del objetivo. Pausar: más del doble, o sin citas habiendo gastado 1,5 veces el objetivo.',
-    'Semáforo': 'Por costo por cita creada contra el objetivo de Indicadores: bien hasta el objetivo, atención hasta el «rojo arriba de» de Indicadores (si no está cargado, 30% arriba), crítico más arriba.',
+    'Semáforo': 'Por costo por cita contra el objetivo de Metas: bien hasta el objetivo, atención hasta el «rojo arriba de» (si no está cargado, 30% arriba), crítico más arriba.',
     'Comparación': 'Contra el período anterior del mismo largo. Si el rango llega al futuro, compara solo lo que ya pasó.',
 }
 
@@ -51,27 +59,45 @@ def _cambio(actual, anterior):
     return (actual - anterior) / anterior * 100
 
 
+def _paso(paso, cid):
+    """El tipo de calendario que cuenta: uno para todas las cuentas o {cuenta_id: tipo} (la propia mide sus llamadas de venta)."""
+    return paso.get(cid) if isinstance(paso, dict) else paso
+
+
+def fila_gasto(x):
+    """[fecha, i_anuncio, gasto, impresiones, clics, leads, agendas_meta] (las filas viejas no traen agendas)."""
+    return x[0], x[1], x[2], x[3], x[4], x[5], (x[6] if len(x) > 6 else 0)
+
+
+def fila_cita(x):
+    """[fecha, minuto, creada, cuenta_id, tipo, estado, i_anuncio, repetida] (las filas viejas no traen repetida)."""
+    return x[0], x[1], x[2], x[3], x[4], x[5], x[6], (x[7] if len(x) > 7 else 0)
+
+
 def _base(datos, cuentas_ids, desde, hasta, paso, hoy):
     """Números base del período para un conjunto de cuentas."""
     ids = set(cuentas_ids)
     anuncios = datos['anuncios']
-    gasto = leads = impresiones = clics = 0.0
+    gasto = leads = impresiones = clics = agendas_meta = 0.0
     por_dia = {d.isoformat(): {'gasto': 0.0, 'leads': 0, 'citas': 0, 'asistio': 0, 'pasadas': 0} for d in _dias(desde, hasta)}
     d0, d1 = desde.isoformat(), hasta.isoformat()
-    for f, ia, g, imp, cl, ld in datos['gasto']:
+    for x in datos['gasto']:
+        f, ia, g, imp, cl, ld, ag = fila_gasto(x)
         if d0 <= f <= d1 and anuncios[ia]['cuenta_id'] in ids:
-            gasto += g; leads += ld; impresiones += imp; clics += cl
+            gasto += g; leads += ld; impresiones += imp; clics += cl; agendas_meta += ag
             por_dia[f]['gasto'] += g; por_dia[f]['leads'] += ld
-    creadas = agendadas = asistio = no_asistio = canceladas = sin_marcar = 0
+    creadas = de_anuncios = del_periodo = asistio = no_asistio = canceladas = sin_marcar = 0
     hoy_s = hoy.isoformat()
-    for fc, minuto, fcr, cid, tipo, est, ia in datos['citas']:
-        if cid not in ids or tipo != paso:
+    for x in datos['citas']:
+        fc, _m, fcr, cid, tipo, est, ia, rep = fila_cita(x)
+        if cid not in ids or tipo != _paso(paso, cid):
             continue
-        if ia >= 0 and d0 <= fcr <= d1:
+        if d0 <= fcr <= d1 and not rep:
             creadas += 1
+            de_anuncios += ia >= 0
             por_dia[fcr]['citas'] += 1
         if d0 <= fc <= d1:
-            agendadas += 1  # todas las citas del período por fecha de la cita, vengan o no de un anuncio
+            del_periodo += 1
         if d0 <= fc <= d1 and fc <= hoy_s:
             if est == 'asistio':
                 asistio += 1; por_dia[fc]['asistio'] += 1; por_dia[fc]['pasadas'] += 1
@@ -83,14 +109,41 @@ def _base(datos, cuentas_ids, desde, hasta, paso, hoy):
                 sin_marcar += 1
     pasadas = asistio + no_asistio + canceladas
     return {
-        'gasto': gasto, 'leads': int(leads), 'impresiones': int(impresiones), 'clics': int(clics),
-        'citas': creadas, 'agendadas': agendadas, 'asistio': asistio, 'no_asistio': no_asistio, 'canceladas': canceladas, 'pasadas': pasadas,
-        'sin_marcar': sin_marcar,
+        'gasto': gasto, 'leads': int(leads), 'impresiones': int(impresiones), 'clics': int(clics), 'agendas_meta': int(agendas_meta),
+        'citas': creadas, 'de_anuncios': de_anuncios, 'del_periodo': del_periodo,
+        'asistio': asistio, 'no_asistio': no_asistio, 'canceladas': canceladas, 'pasadas': pasadas, 'sin_marcar': sin_marcar,
         'costo_lead': _div(gasto, leads), 'costo_cita': _div(gasto, creadas),
         'pct_asistencia': _div(asistio * 100, pasadas), 'costo_asistente': _div(gasto, asistio),
         'pct_agenda': _div(creadas * 100, leads),
         'por_dia': por_dia,
     }
+
+
+KPIS = ('gasto', 'citas', 'costo_cita', 'de_anuncios', 'agendas_meta', 'leads', 'costo_lead', 'pct_agenda', 'del_periodo',
+        'asistio', 'pct_asistencia', 'costo_asistente', 'no_asistio', 'canceladas', 'sin_marcar', 'clics', 'impresiones')
+
+
+def por_campana(datos, ids, desde, hasta, paso):
+    """Gasto, agendas según Meta y citas agendadas (de anuncios) por campaña: para cruzar contra Meta."""
+    ids, anuncios, d0, d1, out = set(ids), datos['anuncios'], desde.isoformat(), hasta.isoformat(), {}
+    for x in datos['gasto']:
+        f, ia, g, _i, _c, ld, ag = fila_gasto(x)
+        a = anuncios[ia]
+        if d0 <= f <= d1 and a['cuenta_id'] in ids:
+            r = out.setdefault(a['campana'], {'campana': a['campana'], 'gasto': 0.0, 'leads': 0, 'agendas_meta': 0, 'citas': 0})
+            r['gasto'] += g; r['leads'] += ld; r['agendas_meta'] += ag
+    for x in datos['citas']:
+        _fc, _m, fcr, cid, tipo, _e, ia, rep = fila_cita(x)
+        if cid in ids and tipo == _paso(paso, cid) and d0 <= fcr <= d1 and not rep and ia >= 0:
+            camp = anuncios[ia]['campana']
+            if camp in ('—', ''):  # anuncio que no gastó en el período: se busca su campaña por el ID
+                camp = next((a['campana'] for a in anuncios if a['id'] == anuncios[ia]['id'] and a['campana'] not in ('—', '')), camp)
+            r = out.setdefault(camp, {'campana': camp, 'gasto': 0.0, 'leads': 0, 'agendas_meta': 0, 'citas': 0})
+            r['citas'] += 1
+    filas = sorted(out.values(), key=lambda r: -r['gasto'])
+    for r in filas:
+        r['costo_cita'] = _div(r['gasto'], r['citas'])
+    return filas
 
 
 def _periodo_anterior(desde, hasta, hoy):
@@ -104,6 +157,8 @@ def _serie(por_dia, clave):
     dias = sorted(por_dia)
     if clave in ('gasto', 'leads', 'citas', 'asistio'):
         return [round(por_dia[d][clave], 2) for d in dias]
+    if clave == 'pct_agenda':
+        return [_div(por_dia[d]['citas'] * 100, por_dia[d]['leads']) for d in dias]
     if clave == 'costo_lead':
         return [_div(por_dia[d]['gasto'], por_dia[d]['leads']) for d in dias]
     if clave == 'costo_cita':
@@ -159,8 +214,8 @@ def panel(datos, cuentas, desde, hasta, paso, objetivo_defecto, hoy, factor_rojo
         b = _base(datos, [c['id']], desde, hasta, paso, hoy)
         bc = _base(datos, [c['id']], desde, fin, paso, hoy) if fin < hasta else b
         ba = _base(datos, [c['id']], a0, a1, paso, hoy)
-        prox = sum(1 for fc, _m, _cr, cid, tipo, est, _a in datos['citas']
-                   if cid == c['id'] and tipo == paso and hoy.isoformat() <= fc <= proximos_fin and est != 'cancelada')
+        prox = sum(1 for x in map(fila_cita, datos['citas'])
+                   if x[3] == c['id'] and x[4] == _paso(paso, c['id']) and hoy.isoformat() <= x[0] <= proximos_fin and x[5] != 'cancelada')
         est = semaforo(b['costo_cita'], b['gasto'], objetivo, factor_rojo)
         semaf[est].append(c['nombre'])
         if not b['gasto'] and not b['leads'] and not b['citas']:
@@ -189,15 +244,16 @@ def panel(datos, cuentas, desde, hasta, paso, objetivo_defecto, hoy, factor_rojo
     alertas += [{'nivel': 'cerca', 'cuenta': f['nombre'], 'texto': '%d citas pasadas sin marcar' % f['sin_marcar']}
                 for f in filas if f['sin_marcar'] >= 3]
     hoy_s = hoy.isoformat()
-    citas_hoy = sum(1 for fc, _m, _cr, cid, tipo, est, _a in datos['citas'] if cid in set(ids) and tipo == paso and fc == hoy_s and est != 'cancelada')
+    citas_hoy = sum(1 for x in map(fila_cita, datos['citas']) if x[3] in set(ids) and x[4] == _paso(paso, x[3]) and x[0] == hoy_s and x[5] != 'cancelada')
     prox7 = sum(f['proximos_7'] for f in filas)
     return {
-        'kpi': {k: kpi(k) for k in ('costo_lead', 'costo_cita', 'pct_asistencia', 'costo_asistente', 'gasto', 'leads', 'citas', 'asistio')},
+        'kpi': {k: kpi(k) for k in KPIS},
         'secundarias': {'no_asistio': act['no_asistio'], 'no_asistio_ant': ant['no_asistio'], 'canceladas': act['canceladas'],
                         'canceladas_ant': ant['canceladas'], 'pasadas': act['pasadas'], 'pct_agenda': act['pct_agenda'],
                         'impresiones': act['impresiones'], 'clics': act['clics']},
         'agenda': {'hoy': citas_hoy, 'proximos_7': prox7, 'sin_marcar': act['sin_marcar']},
-        'totales': {'agendadas': act['agendadas'], 'pasadas': act['pasadas']},
+        'totales': {'citas': act['citas'], 'de_anuncios': act['de_anuncios'], 'del_periodo': act['del_periodo'], 'pasadas': act['pasadas']},
+        'por_campana': por_campana(datos, ids, desde, hasta, paso),
         'semaforo': semaf,
         'veredictos': cuenta_veredicto,
         'cuentas': filas,
@@ -220,24 +276,26 @@ def trazabilidad(datos, cuentas, desde, hasta, paso, objetivo_defecto):
         a = anuncios[ia]
         return (a['cuenta_id'], a['campana'], a['nombre'])
 
-    for f, ia, g, _imp, _cl, ld in datos['gasto']:
+    for x in datos['gasto']:
+        f, ia, g, _imp, _cl, ld, ag = fila_gasto(x)
         if d0 <= f <= d1 and anuncios[ia]['cuenta_id'] in por_id:
-            r = grupos.setdefault(clave(ia), {'gasto': 0.0, 'leads': 0, 'citas': 0, 'plataforma': anuncios[ia]['plataforma']})
-            r['gasto'] += g; r['leads'] += ld
+            r = grupos.setdefault(clave(ia), {'gasto': 0.0, 'leads': 0, 'citas': 0, 'agendas_meta': 0, 'plataforma': anuncios[ia]['plataforma']})
+            r['gasto'] += g; r['leads'] += ld; r['agendas_meta'] += ag
     sin_anuncio = 0
-    for _fc, _m, fcr, cid, tipo, _est, ia in datos['citas']:
-        if cid not in por_id or tipo != paso or not (d0 <= fcr <= d1):
+    for x in datos['citas']:
+        _fc, _m, fcr, cid, tipo, _est, ia, rep = fila_cita(x)
+        if cid not in por_id or tipo != _paso(paso, cid) or not (d0 <= fcr <= d1) or rep:
             continue
         if ia < 0:
             sin_anuncio += 1
             continue
-        r = grupos.setdefault(clave(ia), {'gasto': 0.0, 'leads': 0, 'citas': 0, 'plataforma': anuncios[ia]['plataforma']})
+        r = grupos.setdefault(clave(ia), {'gasto': 0.0, 'leads': 0, 'citas': 0, 'agendas_meta': 0, 'plataforma': anuncios[ia]['plataforma']})
         r['citas'] += 1
     filas = []
     for (cid, campana, nombre), r in grupos.items():
         objetivo = por_id[cid].get('objetivo_costo_cita') or objetivo_defecto
         filas.append({'anuncio': nombre, 'campana': campana, 'cuenta': por_id[cid]['nombre'], 'plataforma': r['plataforma'],
-                      'gasto': r['gasto'], 'leads': r['leads'], 'citas': r['citas'],
+                      'gasto': r['gasto'], 'leads': r['leads'], 'citas': r['citas'], 'agendas_meta': r['agendas_meta'],
                       'pct_agenda': _div(r['citas'] * 100, r['leads']), 'costo_lead': _div(r['gasto'], r['leads']),
                       'costo_cita': _div(r['gasto'], r['citas']), 'veredicto': veredicto(r['gasto'], r['citas'], objetivo)})
     filas.sort(key=lambda f: -f['gasto'])

@@ -17,20 +17,40 @@ def _hoy():
     return dt.datetime.now(ZoneInfo(current_app.cfg.ZONA_HORARIA)).date()
 
 
+def _ambito_y_cuentas(u, negocio, agencia_roles=('admin',)):
+    """Qué cuentas pidió el selector de arriba: «cuenta» = propia (nuestra empresa), clientes (todos) o el id de una.
+    También acepta los parámetros viejos ambito= y cuentas=. Nunca amplía más allá de lo permitido."""
+    visibles = cuentas_visibles(u, negocio)
+    cuenta = request.args.get('cuenta')
+    ambito = request.args.get('ambito', 'clientes')
+    pedidas = request.args.get('cuentas')
+    if cuenta:
+        if cuenta == 'propia':
+            ambito, pedidas = 'agencia', None
+        elif cuenta == 'clientes':
+            ambito, pedidas = 'clientes', None
+        elif cuenta.isdigit():
+            una = next((c for c in visibles if c['id'] == int(cuenta)), None)
+            if not una:
+                abort(404)
+            ambito, pedidas = ('agencia' if una['propia'] else 'clientes'), cuenta
+        else:
+            abort(400)
+    if ambito not in ('clientes', 'agencia'):
+        abort(400)
+    if ambito == 'agencia' and u['rol'] not in agencia_roles:
+        abort(403)
+    visibles = [c for c in visibles if bool(c['propia']) == (ambito == 'agencia')]
+    if pedidas:
+        ids = {int(x) for x in pedidas.split(',') if x.strip().isdigit()}
+        visibles = [c for c in visibles if c['id'] in ids]
+    return ambito, visibles
+
+
 def _contexto(negocio):
     """Período, cuentas (ya filtradas por permisos), paso del embudo y objetivo según los parámetros."""
     u = usuario_actual()
-    ambito = request.args.get('ambito', 'clientes')
-    if ambito not in ('clientes', 'agencia'):
-        abort(400)
-    if ambito == 'agencia' and u['rol'] != 'admin':
-        abort(403)
-    visibles = cuentas_visibles(u, negocio)
-    visibles = [c for c in visibles if bool(c['propia']) == (ambito == 'agencia')]
-    pedidas = request.args.get('cuentas')
-    if pedidas:
-        ids = {int(x) for x in pedidas.split(',') if x.strip().isdigit()}
-        visibles = [c for c in visibles if c['id'] in ids]  # nunca se amplía más allá de lo permitido
+    ambito, visibles = _ambito_y_cuentas(u, negocio)
     datos = agenda.datos_con_marcas(current_app.motor, negocio)
     hoy = dt.date.fromisoformat(datos['hoy']) if datos and datos.get('demo') else _hoy()
     try:
@@ -38,7 +58,7 @@ def _contexto(negocio):
             desde = dt.date.fromisoformat(request.args['desde'])
             hasta = dt.date.fromisoformat(request.args.get('hasta') or hoy.isoformat())
         else:
-            dias = min(max(int(request.args.get('dias', 7)), 1), 90)
+            dias = min(max(int(request.args.get('dias', 30)), 1), 90)
             hasta, desde = hoy, hoy - dt.timedelta(days=dias - 1)
     except ValueError:
         abort(400)
@@ -98,7 +118,7 @@ def trazabilidad(negocio):
 
 
 CAMPOS_CUENTA = ('nombre', 'grupo', 'propia', 'crm_location_id', 'meta_cuentas', 'youtube_cuentas', 'objetivo_costo_cita', 'activo',
-                 'calendarios', 'campanas', 'moneda', 'plan_setup', 'plan_fee', 'alta', 'baja', 'ficha')
+                 'calendarios', 'campanas', 'campanas_prefijos', 'tarjetas', 'moneda', 'plan_setup', 'plan_fee', 'alta', 'baja', 'ficha')
 TIPOS_CALENDARIO = ('calificacion', 'principal', 'entrada')
 
 
@@ -119,6 +139,16 @@ def _limpiar(cuerpo):
         if not isinstance(ca, list) or not all(isinstance(x, dict) and isinstance(x.get('id'), str) for x in ca):
             abort(400)
         datos['campanas'] = [{'id': x['id'], 'nombre': str(x.get('nombre', ''))[:200]} for x in ca]
+    if 'campanas_prefijos' in datos:
+        pr = datos['campanas_prefijos']
+        if not isinstance(pr, list) or len(pr) > 20 or not all(isinstance(x, str) for x in pr):
+            abort(400)
+        datos['campanas_prefijos'] = [x.strip()[:80] for x in pr if x.strip()]
+    if 'tarjetas' in datos:
+        tj = datos['tarjetas']
+        if (not isinstance(tj, dict) or len(tj) > 20 or not all(isinstance(k, str) and len(k) <= 40 and isinstance(v, list) and len(v) <= 30
+                                                               and all(isinstance(x, str) and len(x) <= 40 for x in v) for k, v in tj.items())):
+            abort(400)
     if 'moneda' in datos:
         if not isinstance(datos['moneda'], str) or len(datos['moneda']) != 3 or not datos['moneda'].isalpha():
             abort(400)
@@ -152,6 +182,20 @@ def cuentas_listar(negocio):
     # nunca se devuelven tokens: solo si la subcuenta tiene uno cargado
     tokens = current_app.cfg.CRM_TOKENS
     return jsonify([_cuenta_publica(c, tokens) for c in filas])
+
+
+@bp.get('/<negocio>/contexto')
+@requiere('admin', 'vendedor', 'operador')
+@datos_de_cuentas
+def contexto_ver(negocio):
+    """Lo que necesita el selector de arriba: las cuentas que ve el usuario (la propia solo el admin) y sus tarjetas."""
+    u = usuario_actual()
+    estado = db.leer(current_app.motor, 'estado:' + negocio) or {}
+    datos = db.leer(current_app.motor, 'datos:' + negocio) or {}
+    return jsonify({'cuentas': [{'id': c['id'], 'nombre': c['nombre'], 'grupo': c['grupo'], 'propia': bool(c['propia']),
+                                 'tarjetas': c.get('tarjetas') or {}} for c in cuentas_visibles(u, negocio)],
+                    'hoy': datos.get('hoy') or _hoy().isoformat(), 'actualizado': estado.get('actualizado'),
+                    'glosario': metricas.GLOSARIO})
 
 
 @bp.post('/<negocio>/cuentas')
@@ -251,29 +295,19 @@ def indicadores_guardar(negocio):
 
 # ---- Agenda (fase 2): calendario, ficha con resultado de la llamada y seguimientos ----
 
-def _agenda_base(negocio, ambito=None):
-    """ambito «agencia»: llamadas de venta de las cuentas propias; «clientes» (por defecto): citas de los clientes."""
+def _agenda_base(negocio):
+    """Citas de las cuentas del selector: la propia (llamadas de venta de la agencia) o los clientes (su embudo)."""
     u = usuario_actual()
     cfg = NEGOCIOS[negocio]
-    ambito = ambito or request.args.get('ambito') or 'clientes'
-    if ambito not in ('agencia', 'clientes'):
-        abort(400)
+    ambito, cuentas = _ambito_y_cuentas(u, negocio, agencia_roles=('admin', 'vendedor'))
     if ambito == 'agencia':
-        if u['rol'] not in ('admin', 'vendedor'):
-            abort(403)  # la agenda de ventas de la agencia no es para el portal de clientes
-        cuentas = [c for c in cuentas_visibles(u, negocio) if c['propia']]
-        citas, datos = agenda.todas(current_app.motor, negocio, cuentas, cfg['agencia']['paso'])
-        hoy = dt.date.fromisoformat(datos['hoy']) if datos and datos.get('demo') else _hoy()
-        return u, cfg, None, cuentas, citas, datos, hoy
-    clave = request.args.get('embudo') or next(iter(cfg['embudos']))
-    if clave not in cfg['embudos']:
-        abort(400)
-    cuentas = [c for c in cuentas_visibles(u, negocio) if not c['propia']]
-    pedidas = request.args.get('cuentas')
-    if pedidas:
-        ids = {int(x) for x in pedidas.split(',') if x.strip().isdigit()}
-        cuentas = [c for c in cuentas if c['id'] in ids]
-    citas, datos = agenda.todas(current_app.motor, negocio, cuentas, cfg['embudos'][clave]['paso'])
+        clave, paso = None, cfg['agencia']['paso']
+    else:
+        clave = request.args.get('embudo') or next(iter(cfg['embudos']))
+        if clave not in cfg['embudos']:
+            abort(400)
+        paso = cfg['embudos'][clave]['paso']
+    citas, datos = agenda.todas(current_app.motor, negocio, cuentas, paso)
     hoy = dt.date.fromisoformat(datos['hoy']) if datos and datos.get('demo') else _hoy()
     return u, cfg, clave, cuentas, citas, datos, hoy
 
@@ -300,7 +334,16 @@ def agenda_ver(negocio):
     else:
         metas = dict(indicadores.para_panel(current_app.motor, negocio, 'clientes', clave)['metas'])
         metas['pct_cierre'] = indicadores.valores(current_app.motor, negocio)['emb_%s_pct_cierre' % clave]
-    r = agenda.indicadores(citas, desde, hasta, hoy, metas)
+    # los indicadores, con el período de arriba (kdesde/khasta); el calendario, con la semana o el mes que se mira
+    try:
+        kd = dt.date.fromisoformat(request.args['kdesde']) if request.args.get('kdesde') else desde
+        kh = dt.date.fromisoformat(request.args['khasta']) if request.args.get('khasta') else hasta
+    except ValueError:
+        abort(400)
+    if kh < kd or (kh - kd).days > 400:
+        abort(400)
+    r = agenda.indicadores(citas, kd, kh, hoy, metas)
+    r.update({'kdesde': kd.isoformat(), 'khasta': kh.isoformat()})
     d0, d1 = desde.isoformat(), hasta.isoformat()
     r.update({'citas': [c for c in citas if d0 <= c['fecha'] <= d1], 'desde': d0, 'hasta': d1, 'hoy': hoy.isoformat(),
               'ambito': 'agencia' if clave is None else 'clientes',

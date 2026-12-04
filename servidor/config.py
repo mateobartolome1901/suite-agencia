@@ -95,7 +95,10 @@ NEGOCIOS = {
     'tpa': {
         'nombre': 'Top Producer Acquisition',
         'corto': 'TPA', 'cuentas': 'Clientes', 'vendedor': 'Setter', 'moneda': 'USD', 'moneda_cuentas': 'USD',
-        'plan': {'setup': 4000, 'fee': 750}, 'socios': [['Mateo', 50], ['Luis', 50]], 'pagador_pauta': 'Luis',
+        'plan': {'setup': 4000, 'fee': 750},
+        # campañas de la cuenta propia que cuentan solas (la cuenta publicitaria de Luis tiene campañas de otros negocios)
+        'prefijos_campana': ['TPA', 'RMA | Top Producer'],
+        'socios': [['Mateo', 50], ['Luis', 50]], 'pagador_pauta': 'Luis',
         'embudos': {
             'citas': {
                 'nombre': 'Citas de realtors',

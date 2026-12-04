@@ -10,7 +10,7 @@ def test_agenda_trae_semana_y_datos_personales(admin):
     r = admin.get('/api/plastia/agenda').get_json()
     assert r['desde'] == '2026-11-16' and r['hasta'] == '2026-11-22'
     assert r['citas'] and all(c['nombre'] and r['desde'] <= c['fecha'] <= r['hasta'] for c in r['citas'])
-    assert set(r['kpi']) == {'agendadas', 'asistio', 'pct_asistencia', 'califica', 'avanza', 'pct_cierre'}
+    assert set(r['kpi']) == {'agendadas', 'del_periodo', 'asistio', 'pct_asistencia', 'no_asistio', 'canceladas', 'califica', 'avanza', 'pct_cierre'}
 
 
 def test_vendedor_solo_ve_citas_de_sus_cuentas(app, closer):

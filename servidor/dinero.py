@@ -214,6 +214,13 @@ def resumen_inicio(motor, negocio, hoy):
     # agenda de hoy (todas las cuentas, todos los pasos)
     hoy_s = hoy.isoformat()
     citas_hoy, conteo = [], {}
+    propias = [c for c in cuentas if c['propia']]
+    if propias:
+        for c in agenda.todas(motor, negocio, propias, cfg['agencia']['paso'])[0]:
+            if c['fecha'] == hoy_s:
+                citas_hoy.append(['%02d:%02d' % divmod(c['minuto'], 60), cfg['agencia']['nombre'], c['nombre'], c['cuenta'],
+                                  {'asistio': 'Asistió', 'no_asistio': 'No asistió', 'cancelada': 'Canceló'}.get(c['estado'], 'Sin marcar')])
+                conteo['llamadas de venta'] = conteo.get('llamadas de venta', 0) + 1
     for clave, e in cfg['embudos'].items():
         cs, _ = agenda.todas(motor, negocio, clientes, e['paso'])
         for c in cs:
@@ -260,8 +267,8 @@ def resumen_inicio(motor, negocio, hoy):
         citas_mes = {}
         for clave, e in cfg['embudos'].items():
             cs, _ = agenda.todas(motor, negocio, clientes, e['paso'])
-            for c in cs:
-                if desde.isoformat() <= c['fecha'] <= hasta.isoformat():
+            for c in cs:  # citas agendadas en el mes (misma definición que Campañas)
+                if desde.isoformat() <= c['creada'] <= hasta.isoformat() and not c['repetida']:
                     citas_mes[c['cuenta_id']] = citas_mes.get(c['cuenta_id'], 0) + 1
         estado = {}
         for x in cobros:
@@ -302,7 +309,8 @@ def ventas_agencia(motor, negocio, desde, hasta, hoy):
     asistidas = k['asistio']['valor']
     cierres = len(nuevos)
     return {'desde': desde.isoformat(), 'hasta': hasta.isoformat(), 'embudo': cfg['agencia']['nombre'],
-            'agendadas': p['totales']['agendadas'], 'desde_anuncios': k['citas']['valor'], 'asistidas': asistidas, 'pct_asistencia': k['pct_asistencia']['valor'],
+            'agendadas': k['citas']['valor'], 'desde_anuncios': k['de_anuncios']['valor'], 'del_periodo': p['totales']['del_periodo'],
+            'agendas_meta': k['agendas_meta']['valor'], 'asistidas': asistidas, 'pct_asistencia': k['pct_asistencia']['valor'],
             'gasto': k['gasto']['valor'], 'leads': k['leads']['valor'], 'costo_cita': k['costo_cita']['valor'],
             'cierres': cierres, 'tasa_cierre': cierres / asistidas * 100 if asistidas else None,
             'cac': k['gasto']['valor'] / cierres if cierres else None,

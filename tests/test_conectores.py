@@ -82,7 +82,7 @@ def test_worker_arma_datos_desde_ghl_y_meta():
     cuentas = [{'id': 7, 'nombre': 'Clínica', 'grupo': 'Activas', 'propia': False, 'crm_location_id': 'loc1', 'meta_cuentas': ['act_9'], 'youtube_cuentas': ['111']}]
     datos, privado, avisos = worker.armar(cfg, 'plastia', cuentas, HOY, meta=MetaFalsa(), youtube=None,
                                           crear_ghl=lambda t: ghl.GHL(t, sesion=SesionFalsa(respuestas), pausa=0))
-    assert datos['gasto'] == [['2026-11-15', 0, 40.0, 400, 4, 3]]
+    assert datos['gasto'] == [['2026-11-15', 0, 40.0, 400, 4, 3, 0]]
     assert sorted(c[5] for c in datos['citas']) == ['asistio', 'no_asistio']
     con_anuncio = [c for c in datos['citas'] if c[6] == 0]
     assert len(con_anuncio) == 1 and con_anuncio[0][0] == '2026-11-16' and con_anuncio[0][1] == 10 * 60  # 15:00 UTC = 10:00 NY

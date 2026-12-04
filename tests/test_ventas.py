@@ -54,7 +54,7 @@ def test_validaciones(app, admin):
 def test_vendedor_registra_a_su_nombre_y_no_marca_cobrada(app, closer):
     r = _post(closer, {'cuenta_id': app.clinica['id'], 'fecha': '2026-11-12', 'monto': 100, 'vendedor': 'otro@x.com', 'comision_cobrada': True})
     assert r.status_code == 201
-    v = next(v for v in closer.get('/api/plastia/ventas').get_json()['ventas'] if v['id'] == r.get_json()['id'])
+    v = next(v for v in closer.get('/api/plastia/ventas?desde=2026-11-01&hasta=2026-11-30').get_json()['ventas'] if v['id'] == r.get_json()['id'])
     assert v['vendedor'] == 'closer@agencia.com' and v['comision_cobrada'] is False
     # y puede corregir lo suyo
     assert closer.patch('/api/plastia/ventas/%d' % v['id'], json={'monto': 200}, headers={'X-CSRF': closer.csrf}).status_code == 200

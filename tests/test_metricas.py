@@ -36,8 +36,9 @@ def test_numeros_base_y_tasas():
     k = r['kpi']
     assert k['gasto']['valor'] == 450
     assert k['leads']['valor'] == 21
-    assert k['citas']['valor'] == 6  # creadas en el período con anuncio, del paso medido
-    assert round(k['costo_cita']['valor'], 2) == 75
+    assert k['citas']['valor'] == 7  # agendadas en el período, del paso medido (con o sin anuncio)
+    assert k['de_anuncios']['valor'] == 6
+    assert round(k['costo_cita']['valor'], 2) == round(450 / 7, 2)
     assert round(k['costo_lead']['valor'], 2) == round(450 / 21, 2)
     # asistencia sobre pasadas: asistio(1 + sin anuncio 1 + B 1) / (3 asistio + 1 no + 1 cancelada)
     assert k['pct_asistencia']['valor'] == 60
@@ -88,3 +89,27 @@ def test_sin_datos_no_rompe():
     r = metricas.panel(vacio, CUENTAS, dt.date(2026, 11, 11), HOY, 'calificacion', 50, HOY)
     assert r['kpi']['costo_cita']['valor'] is None
     assert all(f['estado'] == 'sin_datos' for f in r['cuentas'])
+
+
+def test_campanas_por_prefijo_y_elegidas():
+    from servidor import worker
+    assert worker.campana_cuenta({'campaign_id': '9', 'campaign_name': 'Otra'}, set(), [])
+    assert worker.campana_cuenta({'campaign_id': '9', 'campaign_name': 'TPA | Funnel 2'}, {'1'}, ['TPA'])
+    assert worker.campana_cuenta({'campaign_id': '1', 'campaign_name': 'Vieja'}, {'1'}, ['TPA'])
+    assert not worker.campana_cuenta({'campaign_id': '2', 'campaign_name': 'Luis | Coaching'}, {'1'}, ['TPA', 'RMA | Top Producer'])
+    assert worker.prefijos_de('tpa', {'propia': True}) == ['TPA', 'RMA | Top Producer']
+    assert worker.prefijos_de('tpa', {'propia': False}) == []
+
+
+def test_segunda_reunion_no_es_cita_nueva():
+    from servidor import worker
+    citas = [['2026-11-20', 600, '2026-11-18', 1, 'calificacion', 'asistio', 0],
+             ['2026-11-25', 600, '2026-11-22', 1, 'calificacion', 'confirmada', 0],
+             ['2026-11-21', 600, '2026-11-19', 1, 'calificacion', 'confirmada', -1]]
+    priv = [['a', '', 'k1'], ['b', '', 'k1'], ['c', '', 'k2']]
+    worker.marcar_repetidas(citas, priv)
+    assert [c[7] for c in citas] == [0, 1, 0]
+    datos = {'anuncios': [{'id': 'x', 'nombre': 'Ad', 'campana': 'C', 'cuenta_id': 1, 'plataforma': 'meta'}],
+             'gasto': [['2026-11-18', 0, 90.0, 10, 1, 0, 2]], 'citas': citas}
+    b = metricas._base(datos, [1], dt.date(2026, 11, 1), dt.date(2026, 11, 30), 'calificacion', dt.date(2026, 11, 30))
+    assert (b['citas'], b['de_anuncios'], b['agendas_meta'], b['costo_cita'], b['del_periodo']) == (2, 1, 2, 45.0, 3)

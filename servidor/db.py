@@ -43,6 +43,8 @@ cuentas = Table(
     # Fuentes elegidas a mano (la subcuenta o la cuenta publicitaria pueden tener cosas de otros negocios):
     Column('calendarios', JSON, default=list),             # [{id, nombre, tipo}] vacío = por nombre (config)
     Column('campanas', JSON, default=list),                # [{id, nombre}] vacío = todas las campañas
+    Column('campanas_prefijos', JSON, default=list),       # ['TPA', ...]: las campañas cuyo nombre empieza así cuentan solas
+    Column('tarjetas', JSON, default=dict),                # {pantalla: [claves de KPI en orden]} vacío = las de fábrica
     Column('moneda', String(3), default='USD'),            # moneda en que vende la cuenta (ventas y comisión)
     Column('plan_setup', Float),                           # setup cobrado al cliente (USD)
     Column('plan_fee', Float),                             # fee mensual (USD)

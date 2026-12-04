@@ -9,7 +9,7 @@ import datetime as dt
 from sqlalchemy import select
 
 from . import db
-from .metricas import _periodo_anterior
+from .metricas import _paso, _periodo_anterior, fila_cita
 
 ASISTENCIAS = ('confirmada', 'asistio', 'no_asistio', 'cancelada')  # los mismos estados que GHL
 RESULTADOS = ('avanza', 'pendiente', 'seguimiento', 'no_interesado', 'perdido', 'no_califica')
@@ -55,7 +55,8 @@ def datos_con_marcas(motor, negocio):
 
 
 def todas(motor, negocio, cuentas, paso):
-    """Todas las citas del paso para las cuentas dadas (ya filtradas por permisos), con datos personales y resultado."""
+    """Todas las citas del paso (uno solo o {cuenta_id: paso}) para las cuentas dadas (ya filtradas por permisos),
+    con datos personales y resultado."""
     datos = db.leer(motor, 'datos:' + negocio)
     if not datos:
         return [], None
@@ -64,8 +65,9 @@ def todas(motor, negocio, cuentas, paso):
     nombres = {c['id']: c['nombre'] for c in cuentas}
     anuncios = datos['anuncios']
     salida = []
-    for i, (fc, minuto, creada, cid, tipo, estado, ia) in enumerate(datos['citas']):
-        if cid not in nombres or tipo != paso:
+    for i, x in enumerate(datos['citas']):
+        fc, minuto, creada, cid, tipo, estado, ia, rep = fila_cita(x)
+        if cid not in nombres or tipo != _paso(paso, cid):
             continue
         p = priv[i] if i < len(priv) else None
         cita_id = (p[0] if p and p[0] else 'cita-%d' % i)
@@ -74,7 +76,7 @@ def todas(motor, negocio, cuentas, paso):
         a = anuncios[ia] if 0 <= ia < len(anuncios) else None
         salida.append({
             'id': cita_id, 'contacto_id': p[2] if p else None, 'fecha': fc, 'minuto': minuto, 'creada': creada, 'cuenta_id': cid, 'cuenta': nombres[cid],
-            'estado': efectivo, 'estado_crm': estado,
+            'estado': efectivo, 'estado_crm': estado, 'repetida': bool(rep), 'de_anuncio': ia >= 0,
             'nombre': (p[4] if p and len(p) > 4 and p[4] else (p[1] if p else '')) or 'Sin nombre',
             'telefono': p[5] if p and len(p) > 5 else '', 'email': p[6] if p and len(p) > 6 else '',
             'anuncio': ('%s · %s' % (a['nombre'], a['campana'])) if a else None,
@@ -83,17 +85,20 @@ def todas(motor, negocio, cuentas, paso):
     return salida, datos
 
 
-def _cuenta_periodo(citas, desde, hasta):
+def _cuenta_periodo(citas, desde, hasta, hoy):
+    """Mismas definiciones que metricas (GLOSARIO): agendadas por fecha en que se agendaron, una por contacto; asistencia y
+    resultado por fecha de la cita."""
     d0, d1 = desde.isoformat(), hasta.isoformat()
     x = [c for c in citas if d0 <= c['fecha'] <= d1]
-    agendadas = len(x)
-    asistio = sum(1 for c in x if c['estado'] == 'asistio')
-    pasadas = sum(1 for c in x if c['estado'] in PASADO)
+    agendadas = sum(1 for c in citas if d0 <= c['creada'] <= d1 and not c['repetida'])
+    ya = [c for c in x if c['fecha'] <= hoy.isoformat()]  # las tasas, sobre lo que ya pasó (igual que metricas)
+    asistio = sum(1 for c in ya if c['estado'] == 'asistio')
+    pasadas = sum(1 for c in ya if c['estado'] in PASADO)
     califica = sum(1 for c in x if c['resultado'] and c['resultado']['califica'])
     avanza = sum(1 for c in x if c['resultado'] and c['resultado']['resultado'] == 'avanza')
-    return {'agendadas': agendadas, 'asistio': asistio, 'pasadas': pasadas, 'califica': califica, 'avanza': avanza,
-            'no_asistio': sum(1 for c in x if c['estado'] == 'no_asistio'),
-            'canceladas': sum(1 for c in x if c['estado'] == 'cancelada'),
+    return {'agendadas': agendadas, 'del_periodo': len(x), 'asistio': asistio, 'pasadas': pasadas, 'califica': califica, 'avanza': avanza,
+            'no_asistio': sum(1 for c in ya if c['estado'] == 'no_asistio'),
+            'canceladas': sum(1 for c in ya if c['estado'] == 'cancelada'),
             'reprogramadas': sum(1 for c in x if c['estado'] == 'reprogramada'),
             'pct_asistencia': asistio / pasadas * 100 if pasadas else None,
             'pct_cierre': avanza / asistio * 100 if asistio else None}
@@ -106,18 +111,18 @@ def _cambio(a, b):
 
 
 def indicadores(citas, desde, hasta, hoy, metas):
-    act = _cuenta_periodo(citas, desde, hasta)
+    act = _cuenta_periodo(citas, desde, hasta, hoy)
     a0, a1, fin = _periodo_anterior(desde, hasta, hoy)
-    cmp_ = _cuenta_periodo(citas, desde, fin) if fin < hasta else act
-    ant = _cuenta_periodo(citas, a0, a1)
+    cmp_ = _cuenta_periodo(citas, desde, fin, hoy) if fin < hasta else act
+    ant = _cuenta_periodo(citas, a0, a1, hoy)
     kpi = {k: {'valor': act[k], 'anterior': ant[k], 'cambio': _cambio(cmp_[k], ant[k])}
-           for k in ('agendadas', 'asistio', 'pct_asistencia', 'califica', 'avanza', 'pct_cierre')}
+           for k in ('agendadas', 'del_periodo', 'asistio', 'pct_asistencia', 'no_asistio', 'canceladas', 'califica', 'avanza', 'pct_cierre')}
     hoy_s, en7 = hoy.isoformat(), (hoy + dt.timedelta(days=7)).isoformat()
     pend = [c for c in citas if c['fecha'] >= hoy_s and c['estado'] != 'cancelada']
     seg = seguimientos(citas, hoy)
     return {'kpi': kpi, 'metas': metas,
             'secundarias': {'no_asistio': act['no_asistio'], 'canceladas': act['canceladas'], 'reprogramadas': act['reprogramadas'],
-                            'pasadas': act['pasadas'], 'agendadas': act['agendadas'],
+                            'pasadas': act['pasadas'], 'agendadas': act['agendadas'], 'del_periodo': act['del_periodo'],
                             'pendientes_hoy': sum(1 for c in pend if c['fecha'] == hoy_s),
                             'pendientes_7': sum(1 for c in pend if c['fecha'] <= en7),
                             'sin_marcar': sum(1 for c in citas if desde.isoformat() <= c['fecha'] < hoy_s and c['estado'] == 'confirmada'),

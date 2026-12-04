@@ -12,8 +12,21 @@ import requests
 ACCIONES_LEAD = ('lead', 'onsite_conversion.lead_grouped', 'offsite_conversion.fb_pixel_lead')
 
 
+# Agendas (evento Schedule del píxel o de la API de conversiones). Si no hay, la conversión personalizada (TPA usa una).
+ACCIONES_AGENDA = ('schedule_total', 'offsite_conversion.fb_pixel_schedule', 'onsite_web_schedule', 'schedule_website',
+                   'offsite_conversion.fb_pixel_custom')
+
+
 class ErrorMeta(Exception):
     pass
+
+
+def agendas_de(acciones):
+    valores = {a.get('action_type'): float(a.get('value', 0)) for a in acciones or []}
+    for tipo in ACCIONES_AGENDA:
+        if tipo in valores:
+            return int(valores[tipo])
+    return 0
 
 
 def leads_de(acciones):
@@ -34,7 +47,7 @@ class Meta:
         self.s = sesion or requests.Session()
 
     def insights(self, cuenta_act, desde, hasta):
-        """Filas [{fecha, ad_id, ad_name, adset_name, campaign_name, gasto, impresiones, clics, leads}]."""
+        """Filas [{fecha, ad_id, ad_name, adset_name, campaign_name, gasto, impresiones, clics, leads, agendas}]."""
         if not cuenta_act.startswith('act_'):
             cuenta_act = 'act_' + cuenta_act
         url = f'{self.base}/{cuenta_act}/insights'
@@ -57,7 +70,8 @@ class Meta:
                               'adset_name': x.get('adset_name', ''), 'campaign_name': x.get('campaign_name', ''),
                               'campaign_id': x.get('campaign_id', ''),
                               'gasto': float(x.get('spend', 0)), 'impresiones': int(x.get('impressions', 0)),
-                              'clics': int(x.get('clicks', 0)), 'leads': leads_de(x.get('actions'))})
+                              'clics': int(x.get('clicks', 0)), 'leads': leads_de(x.get('actions')),
+                              'agendas': agendas_de(x.get('actions'))})
             url = cuerpo.get('paging', {}).get('next')
             params = None  # la URL de "next" ya trae todo
         return filas

@@ -9,6 +9,7 @@ CASOS = {
     '/api/login-opciones': ('GET', {'anon': 200, 'admin': 200, 'vendedor': 200, 'operador': 200}),
     '/api/<negocio>/panel': ('GET', {'anon': 401, 'admin': 200, 'vendedor': 200, 'operador': 403}),
     '/api/<negocio>/trazabilidad': ('GET', {'anon': 401, 'admin': 200, 'vendedor': 200, 'operador': 403}),
+    '/api/<negocio>/contexto': ('GET', {'anon': 401, 'admin': 200, 'vendedor': 200, 'operador': 200}),
     '/api/<negocio>/cuentas': ('GET', {'anon': 401, 'admin': 200, 'vendedor': 403, 'operador': 403}),
     '/api/<negocio>/cuentas#POST': ('POST', {'anon': 401, 'admin': 201, 'vendedor': 403, 'operador': 403}),
     '/api/<negocio>/cuentas/<int:cuenta_id>': ('PATCH', {'anon': 401, 'admin': 200, 'vendedor': 403, 'operador': 403}),

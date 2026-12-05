@@ -44,6 +44,11 @@ def app(tmp_path):
                                                         vence=dt.date(2026, 11, 1), activo=True)).inserted_primary_key[0]
         a.mov_id = c.execute(insert(db.movimientos).values(negocio='plastia', fecha=dt.date(2026, 11, 2), tipo='gasto', categoria='Herramientas',
                                                            monto=97, moneda='USD', activo=True)).inserted_primary_key[0]
+        a.producto_id = c.execute(insert(db.productos).values(negocio='plastia', nombre='Producto', precio=1000, planes=[], activo=True)).inserted_primary_key[0]
+        a.cierre_id = c.execute(insert(db.cierres).values(negocio='plastia', cuenta_id=clinica['id'], producto='Producto', fecha=dt.date(2026, 11, 3),
+                                                          precio=1000, activo=True)).inserted_primary_key[0]
+        a.regla_id = c.execute(insert(db.reglas_reparto).values(negocio='plastia', nombre='Regla', desde=dt.date(2026, 1, 1), modo='por_cierre',
+                                                                socios=[['A', 50], ['B', 50]], por_producto={}, activo=True)).inserted_primary_key[0]
         a.item_id = c.execute(insert(db.items).values(negocio='plastia', tipo='tarea', columna='por_hacer', titulo='Revisar', datos={},
                                                       activo=True)).inserted_primary_key[0]
     with m.connect() as c:

@@ -37,7 +37,7 @@
   // ---------- Ficha de cuentas ----------
   function vistaCuentas(lista) {
     var c = cfg(), v = c.voc, admin = S().sesion().rol === 'admin';
-    var h = cab('Cuentas y conexiones', 'Cada cuenta (la nuestra y cada ' + esc(v.cuenta.toLowerCase()) + ') con su GHL, Meta y YouTube, qué calendarios y campañas cuentan, su moneda y su plan', admin ? '<button type="button" class="fin-boton" data-e-cuenta="nueva">+ Nueva ' + esc(v.cuenta.toLowerCase()) + '</button>' : '');
+    var h = cab('Clientes y conexiones', 'Nuestra empresa y cada ' + esc(v.cuenta.toLowerCase()) + ': su GHL, sus cuentas de Meta, qué campañas y calendarios cuentan y su plan. Tocá una fila para abrir su ficha.', admin ? '<button type="button" class="fin-boton" data-e-cuenta="nueva">+ Agregar ' + esc(v.cuenta.toLowerCase()) + '</button>' : '');
     var filas = lista.map(function (x) {
       var pref = (x.campanas_prefijos || []).length ? x.campanas_prefijos : (x.prefijos_fabrica || []);
       var fuentes = (x.calendarios || []).length + ' cal. · ' + ((x.campanas || []).length ? x.campanas.length + ' camp.' + (pref.length ? ' + ' : '') : '') + (pref.length ? 'empiezan con «' + pref.join('», «') + '»' : (x.campanas || []).length ? '' : 'todas las campañas');
@@ -45,8 +45,8 @@
         '<td>' + (x.crm_location_id ? '<span class="rend-estado" data-estado="' + (x.tiene_token ? 'cumple' : 'cerca') + '">' + (x.tiene_token ? 'Conectada' : 'Falta token') + '</span>' : '<span class="rend-estado" data-estado="falta">Sin subcuenta</span>') + '</td>' +
         '<td>' + ((x.meta_cuentas || []).length ? '<span class="rend-estado" data-estado="cumple">' + esc(x.meta_cuentas.join(', ')) + '</span>' : '—') + '</td><td>' + ((x.youtube_cuentas || []).length ? '<span class="rend-estado" data-estado="cumple">' + x.youtube_cuentas.length + ' canal' + (x.youtube_cuentas.length > 1 ? 'es' : '') + '</span>' : '—') + '</td><td><span class="nav-proceso">En proceso</span></td><td>' + fuentes + '</td><td>' + esc(x.moneda || 'USD') + '</td><td class="rend-num">' + (x.plan_fee ? us(x.plan_fee) + '/mes' : x.plan_setup ? us(x.plan_setup) + ' setup' : '—') + '</td></tr>';
     });
-    h += '<div class="caja">' + tabla([['Cuenta'], ['Grupo'], ['GHL'], ['Meta'], ['YouTube'], ['Fathom'], ['Qué cuenta'], ['Moneda'], ['Plan', 1]], filas, 'Todavía no hay ' + v.cuentas.toLowerCase() + '.') + '</div>';
-    h += '<p class="ini-nota">La subcuenta y la cuenta publicitaria pueden tener cosas de otros negocios: en cada ficha elegí qué calendarios y qué campañas cuentan. Si no elegís calendarios, se reconocen por el nombre. Una campaña cuenta si la elegiste o si su nombre empieza con alguno de los prefijos; sin nada elegido, cuentan todas. También se puede cambiar desde Publicidad › Campañas › «Qué cuenta».</p>';
+    h += '<div class="caja">' + tabla([['Cliente'], ['Grupo'], ['GHL'], ['Meta'], ['YouTube'], ['Fathom'], ['Qué cuenta'], ['Moneda'], ['Plan', 1]], filas, 'Todavía no hay ' + v.cuentas.toLowerCase() + '.') + '</div>';
+    h += '<p class="ini-nota">La subcuenta y la cuenta publicitaria pueden tener cosas de otros negocios: en cada ficha elegí qué calendarios y qué campañas cuentan. Si no elegís calendarios, se reconocen por el nombre. Una campaña cuenta si la elegiste o si su nombre empieza con alguno de los prefijos; sin nada elegido, cuentan todas. Todo eso se elige en la ficha de cada uno.</p>';
     return h;
   }
   function editorCuenta(x) {
@@ -54,7 +54,7 @@
     x = x || { nombre: '', grupo: 'Activas', propia: false, crm_location_id: '', meta_cuentas: [], calendarios: [], campanas: [], moneda: c.id === 'plastia' ? 'COP' : 'USD', plan_setup: c.cobro.setup, plan_fee: c.cobro.fee || null, alta: new Date().toISOString().slice(0, 10), activo: true, ficha: {} };
     E.editando = JSON.parse(JSON.stringify(x));
     var f = x.ficha || {};
-    var h = cerrarCabeza(nueva ? 'Nueva ' + v.cuenta.toLowerCase() : x.nombre, nueva ? '' : (x.propia ? 'Cuenta propia de ' + esc(c.corto) : esc(x.grupo || '')));
+    var h = cerrarCabeza(nueva ? 'Agregar ' + v.cuenta.toLowerCase() : x.nombre, nueva ? '' : (x.propia ? 'Cuenta propia de ' + esc(c.corto) : esc(x.grupo || '')));
     h += '<form class="e22" id="e-form-cuenta" data-id="' + (nueva ? '' : x.id) + '">';
     if (admin) {
       h += '<section class="fc-seccion"><h3 class="fin-h3">Datos</h3><div class="fc-rapidos">' +
@@ -68,31 +68,69 @@
         '<label class="ct-dato">Objetivo de costo por cita (opcional)<input class="ct-input" name="objetivo_costo_cita" inputmode="decimal" value="' + esc(x.objetivo_costo_cita == null ? '' : x.objetivo_costo_cita) + '"></label>' +
         '<label class="e91"><input type="checkbox" name="propia"' + (x.propia ? ' checked' : '') + '> Es la cuenta propia de ' + esc(c.corto) + ' (sus campañas y su embudo de venta)</label>' +
         '<label class="e91"><input type="checkbox" name="activo"' + (x.activo !== false ? ' checked' : '') + '> Activa</label></div></section>';
-      h += '<section class="fc-seccion"><h3 class="fin-h3">Fuentes de datos</h3><div class="fc-rapidos">' +
-        '<label class="ct-dato ct-dato--ancho">ID de la subcuenta de GHL (location id)<input class="ct-input" name="crm_location_id" value="' + esc(x.crm_location_id || '') + '"></label>' +
-        '<label class="ct-dato ct-dato--ancho">Cuentas publicitarias de Meta (act_…, separadas por coma)<input class="ct-input" name="meta_cuentas" value="' + esc((x.meta_cuentas || []).join(', ')) + '"></label></div>' +
-        (nueva ? '<p class="ini-nota">Guardá la cuenta y volvé a abrirla para elegir calendarios y campañas.</p>' : '<button type="button" class="tb-boton" data-e-fuentes="' + x.id + '">Traer calendarios y campañas</button><div id="e-fuentes">' + fuentesHtml() + '</div>') + '</section>';
+      h += nueva ? '<section class="fc-seccion"><h3 class="fin-h3">Conexiones</h3><p class="ini-nota" style="margin:0">Guardá ' + (c.id === 'tpa' ? 'el cliente' : 'la cuenta') + ' y volvé a abrirla: ahí aparecen las subcuentas de GHL y las cuentas publicitarias a las que tenemos acceso, para elegir las suyas.</p></section>'
+        : '<div id="e-fuentes">' + fuentesHtml() + '</div>';
     }
     h += '<section class="fc-seccion"><h3 class="fin-h3">Ficha comercial</h3><p class="e12" style="margin:0">Lo que hace falta para vender por la cuenta: lo ve el ' + esc(v.vendedor.toLowerCase()) + '.</p>' +
       FICHA.map(function (k) { return '<label class="ct-dato">' + esc(k[1]) + '<textarea class="ct-input ct-input--largo" name="f_' + k[0] + '" rows="3">' + esc(f[k[0]] || '') + '</textarea></label>'; }).join('') + '</section>';
     h += (admin ? '<button type="submit" class="fin-boton" style="width:100%">Guardar</button>' : '') + '<p class="e12" id="e-msg" style="margin:0"></p></form>';
     capa(h);
+    if (!nueva && admin) traerFuentes(x.id);
   }
+  // Conexiones y qué cuenta: se elige entre lo que tenemos acceso, sin cruzar datos con otros clientes
   function fuentesHtml() {
     var x = E.editando, fu = E.fuentes, h = '';
-    var cal = (fu && fu.calendarios) || (x.calendarios || []).map(function (c) { return { id: c.id, nombre: c.nombre }; });
+    var cargando = !fu ? '<p class="vacio">Leyendo GHL y Meta…</p>' : '';
+    // GHL
+    var locs = (fu && fu.ghl_disponibles) || [];
+    h += '<section class="fc-seccion"><h3 class="fin-h3">Conexiones</h3>' +
+      '<label class="ct-dato ct-dato--ancho">Subcuenta de GHL<input class="ct-input" name="crm_location_id" list="e-locs" value="' + esc(x.crm_location_id || '') + '" placeholder="elegí o pegá el location id"></label>' +
+      '<datalist id="e-locs">' + locs.map(function (l) { return '<option value="' + esc(l.id) + '">' + (l.usada_por.length ? 'usada por ' + esc(l.usada_por.join(', ')) : 'libre') + '</option>'; }).join('') + '</datalist>' +
+      (locs.length ? '<p class="e12" style="margin:0">Tenemos token de ' + locs.length + ' subcuenta' + (locs.length > 1 ? 's' : '') + ': ' + locs.map(function (l) { return esc(l.id.slice(0, 6)) + '…' + (l.id === x.crm_location_id ? ' (esta)' : l.usada_por.length ? ' (' + esc(l.usada_por.join(', ')) + ')' : ' (libre)'); }).join(' · ') + '</p>' : '');
+    var actuales = (x.meta_cuentas || []).map(function (a) { return a.indexOf('act_') === 0 ? a : 'act_' + a; });
+    var disp = (fu && fu.meta_disponibles) || [];
+    var vistos = {}; disp.forEach(function (d) { vistos[d.id] = 1; });
+    h += '<h4 class="ct-etq" style="margin:12px 0 6px">Cuentas publicitarias de Meta</h4>' + cargando;
+    if (fu) h += disp.length ? '<div class="fu-lista">' + disp.map(function (d) {
+      var mia = actuales.indexOf(d.id) >= 0, ajena = d.usada_por.length && !mia;
+      return '<label class="fu-fila"><input type="checkbox" data-e-act="' + esc(d.id) + '"' + (mia ? ' checked' : '') + (ajena ? ' disabled' : '') + '><span><strong>' + esc(d.nombre || d.id) + '</strong> <span class="e12">' + esc(d.id) + (d.moneda ? ' · ' + esc(d.moneda) : '') + (d.usada_por.length ? ' · ' + (ajena ? 'es de ' : 'también en ') + esc(d.usada_por.join(', ')) : '') + '</span></span></label>';
+    }).join('') + '</div>' : '';
+    // las que ya tiene conectadas aunque el token de Meta no las liste
+    var extra = actuales.filter(function (a) { return !vistos[a]; });
+    if (fu && extra.length) h += '<div class="fu-lista">' + extra.map(function (a) {
+      return '<label class="fu-fila"><input type="checkbox" data-e-act="' + esc(a) + '" checked><span><strong>' + esc(a) + '</strong> <span class="e12">conectada</span></span></label>';
+    }).join('') + '</div>';
+    if (fu && !disp.length && !extra.length) h += '<p class="vacio">El token de Meta no ve cuentas publicitarias.</p>';
+    h += '<label class="ct-dato ct-dato--ancho">Agregar otra cuenta (act_…, si no aparece arriba)<input class="ct-input" name="meta_extra" value="' + esc(fu ? '' : actuales.join(', ')) + '"></label></section>';
+    // Qué cuenta
+    var propia = !!x.propia;
+    var pref = (x.campanas_prefijos && x.campanas_prefijos.length ? x.campanas_prefijos : (x.prefijos_fabrica || []));
+    function auto(n) { n = (n || '').toLowerCase(); return pref.some(function (p) { return p && n.indexOf(p.toLowerCase()) === 0; }); }
+    var camp = ((fu && fu.campanas) || x.campanas || []).slice().sort(function (a, b) { return (b.estado === 'ACTIVE') - (a.estado === 'ACTIVE') || (a.nombre || '').localeCompare(b.nombre || ''); });
+    var elegC = {}; (x.campanas || []).forEach(function (c) { elegC[c.id] = 1; });
+    h += '<section class="fc-seccion"><h3 class="fin-h3">Qué cuenta en los números</h3>' +
+      '<p class="e12" style="margin:0">Una campaña cuenta si la marcás o si su nombre empieza con alguno de estos comienzos. Sin nada marcado ni comienzos, cuentan todas las de sus cuentas publicitarias.</p>' +
+      '<label class="ct-dato ct-dato--ancho">Campañas que empiezan con (separadas por coma)<input class="ct-input" name="campanas_prefijos" value="' + esc(pref.join(', ')) + '" placeholder="TPA, RMA | Top Producer"></label>' +
+      (fu ? (camp.length ? '<div class="fu-lista">' + camp.map(function (c) {
+        var a = auto(c.nombre);
+        return '<label class="fu-fila"' + (a ? ' data-auto' : '') + '><input type="checkbox" data-e-camp="' + esc(c.id) + '" data-nombre="' + esc(c.nombre || '') + '"' + (elegC[c.id] ? ' checked' : '') + '><span><strong>' + esc(c.nombre || c.id) + '</strong> <span class="e12">' + esc(c.estado === 'ACTIVE' ? 'activa' : (c.estado || '').toLowerCase()) + (a ? ' · cuenta sola por el nombre' : '') + '</span></span></label>';
+      }).join('') + '</div>' : '<p class="vacio">Sin campañas para mostrar: elegí sus cuentas publicitarias arriba y guardá.</p>') : cargando);
+    var cal = (fu && fu.calendarios) || [];
     var elegidos = {}; (x.calendarios || []).forEach(function (c) { elegidos[c.id] = c.tipo; });
-    h += '<h4 class="ct-etq" style="margin:12px 0 6px">Calendarios de GHL que cuentan</h4>' + (cal.length ? '<div class="e33">' + cal.map(function (c) {
-      return '<label class="ct-dato" style="flex-direction:row;align-items:center;gap:10px"><span style="flex:1;color:var(--texto)">' + esc(c.nombre || c.id) + (c.activo === false ? ' <span class="e12">(inactivo)</span>' : '') + '</span><select class="ct-input" style="width:auto" data-e-cal="' + esc(c.id) + '" data-nombre="' + esc(c.nombre || '') + '"><option value="">No cuenta</option>' +
-        Object.keys(TIPOS_CAL).map(function (t) { return '<option value="' + t + '"' + (elegidos[c.id] === t ? ' selected' : '') + '>' + TIPOS_CAL[t] + '</option>'; }).join('') + '</select></label>';
-    }).join('') + '</div>' : '<p class="vacio">Tocá «Traer calendarios y campañas» (necesita el token de la subcuenta).</p>');
-    var camp = (fu && fu.campanas) || (x.campanas || []);
-    var elegidas = {}; (x.campanas || []).forEach(function (c) { elegidas[c.id] = 1; });
-    h += '<h4 class="ct-etq" style="margin:14px 0 6px">Campañas de Meta que cuentan <span class="e12">(ninguna marcada = todas)</span></h4>' + (camp.length ? '<div class="e33">' + camp.map(function (c) {
-      return '<label class="e91"><input type="checkbox" data-e-camp="' + esc(c.id) + '" data-nombre="' + esc(c.nombre || '') + '"' + (elegidas[c.id] ? ' checked' : '') + '> ' + esc(c.nombre || c.id) + (c.estado ? ' <span class="e12">' + esc(c.estado.toLowerCase()) + '</span>' : '') + '</label>';
-    }).join('') + '</div>' : '<p class="vacio">Sin campañas para mostrar (necesita el token de Meta).</p>');
+    h += '<h4 class="ct-etq" style="margin:14px 0 6px">Calendarios de GHL</h4><p class="e12" style="margin:0 0 6px">' + (propia ? 'Para nuestra empresa cuentan los de tipo «Llamada de venta».' : 'Para los clientes cuentan los de tipo «Cita principal».') + '</p>' +
+      (fu ? (cal.length ? '<div class="e33">' + cal.map(function (c) {
+        return '<label class="ct-dato" style="flex-direction:row;align-items:center;gap:10px"><span style="flex:1;color:var(--texto)">' + esc(c.nombre || c.id) + (c.activo === false ? ' <span class="e12">(inactivo)</span>' : '') + '</span><select class="ct-input" style="width:auto" data-e-cal="' + esc(c.id) + '" data-nombre="' + esc(c.nombre || '') + '"><option value="">No cuenta</option>' +
+          Object.keys(TIPOS_CAL).map(function (t) { return '<option value="' + t + '"' + (elegidos[c.id] === t ? ' selected' : '') + '>' + TIPOS_CAL[t] + '</option>'; }).join('') + '</select></label>';
+      }).join('') + '</div>' : '<p class="vacio">Sin calendarios: elegí su subcuenta de GHL arriba y guardá.</p>') : cargando);
     if (fu && fu.avisos && fu.avisos.length) h += '<p class="chat-aviso" style="margin-top:10px">' + fu.avisos.map(esc).join('<br>') + '</p>';
-    return h;
+    return h + '</section>';
+  }
+  function traerFuentes(id) {
+    E.fuentes = null;
+    api('/cuentas/' + id + '/fuentes').then(function (r) {
+      if (!E.editando || E.editando.id !== id) return;
+      E.fuentes = r; var el = document.getElementById('e-fuentes'); if (el) el.innerHTML = fuentesHtml();
+    }).catch(function (err) { E.fuentes = { avisos: ['No se pudo leer GHL/Meta: ' + err.message], campanas: [], calendarios: [], meta_disponibles: [], ghl_disponibles: [] }; var el = document.getElementById('e-fuentes'); if (el) el.innerHTML = fuentesHtml(); });
   }
 
   // ---------- Usuarios ----------
@@ -176,7 +214,12 @@
   // ---------- Cargar y eventos ----------
   function cargar() {
     var menu = E.menu, negocio = E.negocio, p;
-    if (menu === 'recursos') p = api('/cuentas').then(function (l) { E.datos = l; return vistaCuentas(l); }).catch(function (e) {
+    if (menu === 'recursos') p = api('/cuentas').then(function (l) {
+      E.datos = l;
+      var abrir = sessionStorage.getItem('suite_abrir_ficha');
+      if (abrir) { sessionStorage.removeItem('suite_abrir_ficha'); setTimeout(function () { var c = l.filter(function (x) { return String(x.id) === abrir; })[0]; if (c) editorCuenta(c); }, 0); }
+      return vistaCuentas(l);
+    }).catch(function (e) {
       if (/permiso/.test(e.message)) return cab('Ficha de ' + cfg().voc.cuentas.toLowerCase(), 'Pedile al admin que cargue la ficha comercial de tus cuentas.');
       throw e;
     });
@@ -198,12 +241,6 @@
       var id = b.getAttribute('data-e-cuenta'); E.fuentes = null;
       editorCuenta(id === 'nueva' ? null : E.datos.filter(function (x) { return String(x.id) === id; })[0]); return;
     }
-    if ((b = t.closest('[data-e-fuentes]'))) {
-      b.textContent = 'Buscando…';
-      api('/cuentas/' + b.getAttribute('data-e-fuentes') + '/fuentes').then(function (r) { E.fuentes = r; document.getElementById('e-fuentes').innerHTML = fuentesHtml(); b.textContent = 'Volver a traer'; })
-        .catch(function (err) { b.textContent = 'No se pudo (' + err.message + ')'; });
-      return;
-    }
     if ((b = t.closest('[data-e-usuario]'))) { var u = b.getAttribute('data-e-usuario'); editorUsuario(u === 'nuevo' ? null : E.datos.usuarios.filter(function (x) { return String(x.id) === u; })[0]); return; }
     if ((b = t.closest('[data-e-conv]'))) {
       var cid = b.getAttribute('data-e-conv');
@@ -224,14 +261,23 @@
       if (f.nombre) {
         cuerpo.nombre = f.nombre.value; cuerpo.grupo = f.grupo.value; cuerpo.moneda = f.moneda.value; cuerpo.plan_setup = num(f.plan_setup.value); cuerpo.plan_fee = num(f.plan_fee.value);
         cuerpo.alta = f.alta.value || null; cuerpo.baja = f.baja.value || null; cuerpo.objetivo_costo_cita = num(f.objetivo_costo_cita.value);
-        cuerpo.propia = f.propia.checked; cuerpo.activo = f.activo.checked; cuerpo.crm_location_id = f.crm_location_id.value.trim();
-        cuerpo.meta_cuentas = f.meta_cuentas.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
-        if (document.querySelector('[data-e-cal]') || document.querySelector('[data-e-camp]')) {
+        cuerpo.propia = f.propia.checked; cuerpo.activo = f.activo.checked;
+        if (f.crm_location_id) {
+          cuerpo.crm_location_id = f.crm_location_id.value.trim();
+          var acts = Array.prototype.filter.call(document.querySelectorAll('[data-e-act]'), function (c) { return c.checked; }).map(function (c) { return c.getAttribute('data-e-act'); });
+          cuerpo.meta_cuentas = acts.concat(f.meta_extra.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean)).filter(function (a, i, l) { return l.indexOf(a) === i; });
+          cuerpo.campanas_prefijos = f.campanas_prefijos.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+        }
+        if (E.fuentes) {
           cuerpo.calendarios = Array.prototype.filter.call(document.querySelectorAll('[data-e-cal]'), function (s) { return s.value; }).map(function (s) { return { id: s.getAttribute('data-e-cal'), nombre: s.getAttribute('data-nombre'), tipo: s.value }; });
           cuerpo.campanas = Array.prototype.filter.call(document.querySelectorAll('[data-e-camp]'), function (c) { return c.checked; }).map(function (c) { return { id: c.getAttribute('data-e-camp'), nombre: c.getAttribute('data-nombre') }; });
         }
       }
-      api(id ? '/cuentas/' + id : '/cuentas', id ? 'PATCH' : 'POST', cuerpo).then(ok).catch(function (err) { msg('No se pudo guardar: ' + err.message + '.'); });
+      api(id ? '/cuentas/' + id : '/cuentas', id ? 'PATCH' : 'POST', cuerpo).then(function (r) {
+        if (id && f.nombre) api('/actualizar', 'POST', {}).catch(function () {});  // leer GHL y Meta de nuevo con lo elegido
+        if (!id && r && r.id) { ok(); var nuevo = Object.assign({}, cuerpo, { id: r.id }); setTimeout(function () { var c = (E.datos || []).filter(function (k) { return k.id === r.id; })[0]; editorCuenta(c || nuevo); }, 600); return; }
+        ok();
+      }).catch(function (err) { msg('No se pudo guardar: ' + err.message + '.'); });
     }
     if (f.id === 'e-form-usuario') {
       e.preventDefault();

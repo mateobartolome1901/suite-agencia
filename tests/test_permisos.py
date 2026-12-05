@@ -43,6 +43,15 @@ CASOS = {
     '/api/usuarios': ('GET', {'anon': 401, 'admin': 200, 'vendedor': 403, 'operador': 403}),
     '/api/usuarios#POST': ('POST', {'anon': 401, 'admin': 201, 'vendedor': 403, 'operador': 403}),
     '/api/usuarios/<int:usuario_id>': ('PATCH', {'anon': 401, 'admin': 200, 'vendedor': 403, 'operador': 403}),
+    '/api/<negocio>/productos': ('GET', {'anon': 401, 'admin': 200, 'vendedor': 403, 'operador': 403}),
+    '/api/<negocio>/productos#POST': ('POST', {'anon': 401, 'admin': 201, 'vendedor': 403, 'operador': 403}),
+    '/api/<negocio>/productos/<int:producto_id>': ('PATCH', {'anon': 401, 'admin': 200, 'vendedor': 403, 'operador': 403}),
+    '/api/<negocio>/cierres': ('GET', {'anon': 401, 'admin': 200, 'vendedor': 403, 'operador': 403}),
+    '/api/<negocio>/cierres#POST': ('POST', {'anon': 401, 'admin': 201, 'vendedor': 403, 'operador': 403}),
+    '/api/<negocio>/cierres/<int:cierre_id>': ('PATCH', {'anon': 401, 'admin': 200, 'vendedor': 403, 'operador': 403}),
+    '/api/<negocio>/socios': ('GET', {'anon': 401, 'admin': 200, 'vendedor': 403, 'operador': 403}),
+    '/api/<negocio>/reglas#POST': ('POST', {'anon': 401, 'admin': 201, 'vendedor': 403, 'operador': 403}),
+    '/api/<negocio>/reglas/<int:regla_id>': ('PATCH', {'anon': 401, 'admin': 200, 'vendedor': 403, 'operador': 403}),
     '/api/<negocio>/indicadores#PUT': ('PUT', {'anon': 401, 'admin': 200, 'vendedor': 403, 'operador': 403}),
 }
 EXCLUIDAS = {'/auth/salir'}  # escritura sin datos de cuentas: probada aparte
@@ -52,7 +61,8 @@ def _url(regla, app):
     return (regla.split('#')[0].replace('<negocio>', 'plastia').replace('<int:cuenta_id>', str(app.clinica['id']))
             .replace('<cita_id>', app.cita_id).replace('<int:venta_id>', str(app.venta_id)).replace('<int:cobro_id>', str(app.cobro_id))
             .replace('<int:mov_id>', str(app.mov_id)).replace('<int:item_id>', str(app.item_id)).replace('<conv_id>', 'conv1')
-            .replace('<int:usuario_id>', str(app.usuario_id)))
+            .replace('<int:usuario_id>', str(app.usuario_id)).replace('<int:producto_id>', str(app.producto_id))
+            .replace('<int:cierre_id>', str(app.cierre_id)).replace('<int:regla_id>', str(app.regla_id)))
 
 
 def test_todas_las_rutas_tienen_caso(app):
@@ -68,7 +78,12 @@ def test_permisos_por_rol(app, regla, rol):
     email = {'admin': 'admin@agencia.com', 'vendedor': 'closer@agencia.com', 'operador': 'doctor@clinica.com'}.get(rol)
     cli = entrar(app, email) if email else app.test_client()
     cli.csrf = getattr(cli, 'csrf', '')
-    cuerpo = ({'asistencia': 'asistio'} if 'resultado' in regla else
+    cuerpo = ({'nombre': 'Mentoría', 'precio': 4000} if 'productos' in regla else
+              {'cuenta_id': app.clinica['id'], 'fecha': '2026-11-10', 'precio': 1000, 'cuotas': [{'monto': 1000, 'vence': '2026-11-10'}]}
+              if regla == '/api/<negocio>/cierres#POST' else
+              {'nota': 'ok'} if 'cierre_id' in regla else
+              {'nombre': 'Acuerdo', 'desde': '2026-12-01', 'modo': 'semanal', 'socios': [['A', 80], ['B', 20]]} if 'reglas' in regla else
+              {'asistencia': 'asistio'} if 'resultado' in regla else
               {'cuenta_id': app.clinica['id'], 'fecha': '2026-11-10', 'monto': 1000} if 'ventas' in regla else
               {'cuenta_id': app.clinica['id'], 'concepto': 'setup', 'monto': 750} if regla == '/api/<negocio>/cobros#POST' else
               {'pagado': '2026-11-10'} if 'cobro_id' in regla else

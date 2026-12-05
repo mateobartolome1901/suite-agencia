@@ -98,7 +98,26 @@ NEGOCIOS = {
         'plan': {'setup': 4000, 'fee': 750},
         # campañas de la cuenta propia que cuentan solas (la cuenta publicitaria de Luis tiene campañas de otros negocios)
         'prefijos_campana': ['TPA', 'RMA | Top Producer'],
-        'socios': [['Mateo', 50], ['Luis', 50]], 'pagador_pauta': 'Luis',
+        # socios (nombres); cómo se reparte se define en Finanzas › Socios con reglas por período
+        'socios': [['Luis', 80], ['Mateo', 20]], 'pagador_pauta': 'Luis',
+        # catálogo inicial de productos (se carga una vez; después se edita en Finanzas › Productos)
+        'productos': [
+            {'nombre': 'Sistema de adquisición con publicidad', 'precio': 4500, 'fee': 750, 'fee_desde_mes': 2,
+             'planes': [{'nombre': 'Contado', 'cuotas': [{'pct': 100, 'dias': 0}]},
+                        {'nombre': '2 cuotas (hoy y a 30 días)', 'cuotas': [{'pct': 50, 'dias': 0}, {'pct': 50, 'dias': 30}]}]},
+            {'nombre': 'Top Producer VIP · 3 meses', 'precio': 4000, 'duracion_meses': 3,
+             'planes': [{'nombre': 'Contado', 'cuotas': [{'pct': 100, 'dias': 0}]},
+                        {'nombre': '2 cuotas (hoy y a 30 días)', 'cuotas': [{'pct': 50, 'dias': 0}, {'pct': 50, 'dias': 30}]}]},
+            {'nombre': 'Top Producer VIP · 6 meses', 'precio': 7000, 'duracion_meses': 6,
+             'planes': [{'nombre': 'Contado', 'cuotas': [{'pct': 100, 'dias': 0}]},
+                        {'nombre': '3 cuotas mensuales', 'cuotas': [{'pct': 34, 'dias': 0}, {'pct': 33, 'dias': 30}, {'pct': 33, 'dias': 60}]}]},
+            {'nombre': 'Top Producer VIP · 12 meses', 'precio': 12000, 'duracion_meses': 12,
+             'planes': [{'nombre': 'Contado', 'cuotas': [{'pct': 100, 'dias': 0}]},
+                        {'nombre': '4 cuotas mensuales', 'cuotas': [{'pct': 25, 'dias': 0}, {'pct': 25, 'dias': 30}, {'pct': 25, 'dias': 60}, {'pct': 25, 'dias': 90}]}]},
+            {'nombre': 'Sistema completo (VIP 6 meses + sistema de adquisición)', 'precio': 9500, 'fee': 750, 'fee_desde_mes': 2, 'duracion_meses': 6,
+             'planes': [{'nombre': 'Contado', 'cuotas': [{'pct': 100, 'dias': 0}]},
+                        {'nombre': '2 cuotas (hoy y a 30 días)', 'cuotas': [{'pct': 50, 'dias': 0}, {'pct': 50, 'dias': 30}]}]},
+        ],
         'embudos': {
             'citas': {
                 'nombre': 'Citas de realtors',

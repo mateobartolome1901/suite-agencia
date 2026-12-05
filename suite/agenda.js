@@ -208,7 +208,7 @@
   function vistaCalendario() {
     var r = A.datos, k = r.kpi, v = voc(), cfg = NEGOCIOS[A.negocio], hoy = r.hoy, s = r.secundarias;
     var h = '<header><div class="e19"><h1 class="titulo-1">' + esc(tituloCal()) + '</h1><span class="e30">' + esc(r.embudo) + ' · GHL · hoy ' + corta(hoy) + '</span></div>' +
-      (S().sesion() && S().sesion().rol === 'admin' && dondeTarjetas() ? '<div class="cab-filtros e36"><button class="btn-sec" type="button" data-ta-editar aria-expanded="' + !!A.editar + '">Personalizar tarjetas</button></div>' : '') + '</header>';
+      (S().sesion() && S().sesion().rol === 'admin' && dondeTarjetas() ? '<div class="cab-filtros e36">' + S().opciones([[A.editar ? 'Terminar de personalizar' : 'Personalizar tarjetas', 'data-ta-editar']]) + '</div>' : '') + '</header>';
     var cards = tarjetasElegidas().map(function (x) { return CAT_CITAS[x](r, k, v); });
     if (A.editar) h += editorTarjetas();
     h += '<section class="e22"><div class="e136"><div class="e19"><h2 class="titulo-2">Indicadores · ' + corta(r.kdesde) + (r.khasta !== r.kdesde ? ' – ' + corta(r.khasta) : '') + '</h2>' +

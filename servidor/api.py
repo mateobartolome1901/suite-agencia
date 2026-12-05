@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 from flask import Blueprint, abort, current_app, jsonify, request
 from sqlalchemy import insert, select, update
 
-from . import agenda, db, dinero, indicadores, metricas, ventas
+from . import agenda, cierres, db, dinero, indicadores, metricas, socios, ventas
 from .config import NEGOCIOS
 from .conectores import ghl as ghl_mod
 from .seguridad import cuentas_visibles, datos_de_cuentas, requiere, usuario_actual
@@ -621,7 +621,24 @@ def cuentas_fuentes(negocio, cuenta_id):
     if not cu:
         abort(404)
     cfg = current_app.cfg
-    r = {'calendarios': [], 'campanas': [], 'avisos': []}
+    r = {'calendarios': [], 'campanas': [], 'avisos': [], 'meta_disponibles': [], 'ghl_disponibles': []}
+    # a qué tenemos acceso y quién lo usa (para no cruzar datos entre clientes del mismo negocio)
+    # lo que usa otro negocio no se muestra (cada negocio ve solo lo suyo)
+    uso_meta, uso_ghl, de_otro = {}, {}, set()
+    mias = {a if a.startswith('act_') else 'act_' + a for a in cu.get('meta_cuentas') or []} | {cu.get('crm_location_id')}
+    for neg in NEGOCIOS:
+        for c in db.cuentas_de(current_app.motor, neg, solo_activas=False):
+            if c['id'] == cuenta_id or not c['activo']:
+                continue
+            ids = [a if a.startswith('act_') else 'act_' + a for a in c.get('meta_cuentas') or []]
+            if c.get('crm_location_id'):
+                ids.append(c['crm_location_id'])
+            for k in ids:
+                if neg == negocio:
+                    (uso_meta if k.startswith('act_') else uso_ghl).setdefault(k, []).append(c['nombre'])
+                elif k not in mias:
+                    de_otro.add(k)
+    r['ghl_disponibles'] = [{'id': k, 'usada_por': uso_ghl.get(k, [])} for k in sorted(cfg.CRM_TOKENS) if k not in de_otro]
     loc = cu.get('crm_location_id')
     token = cfg.CRM_TOKENS.get(loc) if loc else None
     if not loc:
@@ -638,6 +655,13 @@ def cuentas_fuentes(negocio, cuenta_id):
         r['avisos'].append('Falta el token de Meta (META_ACCESS_TOKEN).')
     else:
         m = Meta(cfg.META_TOKENS, cfg.META_API_VERSION)
+        try:
+            r['meta_disponibles'] = sorted([{'id': 'act_' + x['account_id'], 'nombre': x.get('name', ''), 'moneda': x.get('currency', ''),
+                                             'usada_por': uso_meta.get('act_' + x['account_id'], [])} for x in m.cuentas()
+                                            if 'act_' + x['account_id'] not in de_otro],
+                                           key=lambda x: x['nombre'].lower())
+        except ErrorMeta as e:
+            r['avisos'].append(str(e))
         for act in cu.get('meta_cuentas') or []:
             try:
                 r['campanas'] += [{**x, 'cuenta': act} for x in m.campanas(act)]
@@ -695,13 +719,18 @@ def cobros_ver(negocio):
     clientes = [c for c in db.cuentas_de(m, negocio) if not c['propia']]
     mes = dinero.mes_de(hoy)
     planes = []
+    cs = cierres.resumen(m, negocio, hoy, nombres, lista)
     for c in clientes:
         fee = next((x for x in lista if x['cuenta_id'] == c['id'] and x['concepto'] == 'fee' and x['periodo'] == mes), None)
-        planes.append({'id': c['id'], 'nombre': c['nombre'], 'setup': c.get('plan_setup'), 'fee': c.get('plan_fee'),
+        suyos = [x for x in cs if x['cuenta_id'] == c['id']]
+        fee_sub = sum(x['fee'] for x in suyos if x['suscriptor'])
+        planes.append({'id': c['id'], 'nombre': c['nombre'], 'setup': sum(x['precio'] for x in suyos) if suyos else c.get('plan_setup'),
+                       'fee': fee_sub if suyos else c.get('plan_fee'), 'suscriptor': bool(fee_sub) if suyos else bool(c.get('plan_fee')),
+                       'productos': [x['producto'] for x in suyos], 'renueva': min([x['fin'] for x in suyos if x['fin'] and x['estado'] == 'pagado'] or [None], key=lambda v: v or '9'),
                        'alta': c['alta'].isoformat() if c.get('alta') else None, 'baja': c['baja'].isoformat() if c.get('baja') else None,
                        'estado_mes': fee['estado'] if fee else None, 'mora': fee['mora'] if fee else 0, 'cobro_mes': fee['id'] if fee else None})
     return jsonify({'cobros': lista, 'planes': planes, 'hoy': hoy.isoformat(),
-                    'mrr': sum(p['fee'] or 0 for p in planes if p['fee'] and not p['baja']),
+                    'mrr': sum(p['fee'] or 0 for p in planes if p['suscriptor'] and not p['baja']),
                     'por_cobrar': sum(x['monto_usd'] for x in lista if x['estado'] != 'pagado'),
                     'vencido': sum(x['monto_usd'] for x in lista if x['estado'] == 'vencido'),
                     'cobrado_mes': sum(x['monto_usd'] for x in lista if x['pagado'] and x['pagado'][:7] == mes)})
@@ -789,12 +818,15 @@ def movimientos_crear(negocio):
     fecha = _fecha_o_none(b.get('fecha'))
     if monto is None or not fecha:
         abort(400)
-    socios = [s for s, _ in NEGOCIOS[negocio].get('socios') or []]
-    if b['tipo'] == 'transferencia' and (b.get('socio') not in socios or b.get('socio_destino') not in socios or b['socio'] == b['socio_destino']):
+    nombres_socios = socios.nombres_socios(socios.reglas_de(current_app.motor, negocio), NEGOCIOS[negocio])
+    if b.get('cuenta_id') not in (None, '') and b.get('cuenta_id') not in {c['id'] for c in db.cuentas_de(current_app.motor, negocio, solo_activas=False)}:
+        abort(400)
+    if b['tipo'] == 'transferencia' and (b.get('socio') not in nombres_socios or b.get('socio_destino') not in nombres_socios or b['socio'] == b['socio_destino']):
         abort(400)
     d = {'tipo': b['tipo'], 'fecha': fecha, 'monto': monto, 'moneda': (b.get('moneda') or 'USD')[:3].upper(),
          'categoria': _texto(b.get('categoria'), 60), 'concepto': _texto(b.get('concepto'), 200),
-         'socio': _texto(b.get('socio'), 60), 'socio_destino': _texto(b.get('socio_destino'), 60)}
+         'socio': _texto(b.get('socio'), 60), 'socio_destino': _texto(b.get('socio_destino'), 60),
+         'cuenta_id': b.get('cuenta_id') or None}
     with current_app.motor.begin() as c:
         nuevo = c.execute(insert(db.movimientos).values(negocio=negocio, quien=usuario_actual()['email'], activo=True, **d)).inserted_primary_key[0]
     db.auditar(current_app.motor, usuario_actual()['email'], 'crear_movimiento', f'{negocio}:{nuevo}', None, d)
@@ -829,7 +861,288 @@ def finanzas_ver(negocio):
     return jsonify(r)
 
 
-CATEGORIAS = {'ingreso': ['Setups', 'Fees mensuales', 'Comisiones', 'Otros ingresos'],
+# ---- Productos, cierres y reparto entre socios ----
+
+def _prod_cuerpo(b, parcial):
+    d = {}
+    if 'nombre' in b or not parcial:
+        d['nombre'] = _texto(b.get('nombre'), 200)
+        if not d['nombre']:
+            abort(400)
+    if 'precio' in b or not parcial:
+        d['precio'] = _numero(b.get('precio'), 1e7)
+        if d['precio'] is None:
+            abort(400)
+    if 'fee' in b:
+        d['fee'] = _numero(b.get('fee'), 1e6) or None
+    if 'fee_desde_mes' in b:
+        v = _numero(b.get('fee_desde_mes'), 24)
+        d['fee_desde_mes'] = int(v) if v else 2
+    if 'duracion_meses' in b:
+        v = _numero(b.get('duracion_meses'), 120)
+        d['duracion_meses'] = int(v) if v else None
+    if 'planes' in b:
+        d['planes'] = cierres.validar_planes(b['planes'])
+        if d['planes'] is None:
+            abort(400)
+    if 'activo' in b:
+        d['activo'] = bool(b['activo'])
+    if 'orden' in b:
+        d['orden'] = _numero(b.get('orden'), 1e6) or 0
+    return d
+
+
+@bp.get('/<negocio>/productos')
+@requiere('admin')
+def productos_ver(negocio):
+    return jsonify({'productos': [cierres.producto_publico(p) for p in cierres.productos_de(current_app.motor, negocio, todos=True)]})
+
+
+@bp.post('/<negocio>/productos')
+@requiere('admin')
+def productos_crear(negocio):
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        abort(400)
+    d = _prod_cuerpo(b, False)
+    d.setdefault('planes', [{'nombre': 'Contado', 'cuotas': [{'pct': 100, 'dias': 0}]}])
+    cierres.sembrar_productos(current_app.motor, negocio)
+    with current_app.motor.begin() as c:
+        nuevo = c.execute(insert(db.productos).values(negocio=negocio, activo=True, **d)).inserted_primary_key[0]
+    db.auditar(current_app.motor, usuario_actual()['email'], 'crear_producto', f'{negocio}:{nuevo}', None, d)
+    return jsonify(id=nuevo), 201
+
+
+@bp.patch('/<negocio>/productos/<int:producto_id>')
+@requiere('admin')
+def productos_editar(negocio, producto_id):
+    t = db.productos
+    with current_app.motor.connect() as c:
+        antes = c.execute(select(t).where(t.c.id == producto_id, t.c.negocio == negocio)).first()
+    if not antes:
+        abort(404)
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        abort(400)
+    d = _prod_cuerpo(b, True)
+    if not d:
+        abort(400)
+    with current_app.motor.begin() as c:
+        c.execute(update(t).where(t.c.id == producto_id).values(**d))
+    db.auditar(current_app.motor, usuario_actual()['email'], 'editar_producto', f'{negocio}:{producto_id}', dict(antes._mapping), d)
+    return jsonify(ok=True)
+
+
+@bp.get('/<negocio>/cierres')
+@requiere('admin')
+@datos_de_cuentas
+def cierres_ver(negocio):
+    cuentas_visibles(usuario_actual(), negocio)
+    m, hoy = current_app.motor, _hoy()
+    dinero.generar_fees(m, negocio, hoy)
+    t = dinero.tasas_de(m, negocio)
+    nombres = _nombres(negocio)
+    cobros = [dinero.cobro_publico(x, hoy, nombres, t) for x in dinero.cobros_de(m, negocio)]
+    lista = cierres.resumen(m, negocio, hoy, nombres, cobros)
+    regla = None
+    for r in socios.reglas_de(m, negocio):
+        regla = r if r['desde'] <= hoy and (not r['hasta'] or hoy <= r['hasta']) else regla
+    return jsonify({'cierres': lista, 'hoy': hoy.isoformat(),
+                    'productos': [cierres.producto_publico(p) for p in cierres.productos_de(m, negocio)],
+                    'clientes': [{'id': c['id'], 'nombre': c['nombre']} for c in db.cuentas_de(m, negocio) if not c['propia']],
+                    'modo_reparto': regla['modo'] if regla else None})
+
+
+@bp.post('/<negocio>/cierres')
+@requiere('admin')
+@datos_de_cuentas
+def cierres_crear(negocio):
+    m = current_app.motor
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        abort(400)
+    fecha = _fecha_o_none(b.get('fecha'))
+    precio = _numero(b.get('precio'), 1e7)
+    if not fecha or precio is None:
+        abort(400)
+    clientes = {c['id']: c for c in cuentas_visibles(usuario_actual(), negocio) if not c['propia']}
+    nuevo_nombre = _texto(b.get('cliente_nuevo'), 200)
+    if not nuevo_nombre and b.get('cuenta_id') not in clientes:
+        abort(400)
+    prod = None
+    if b.get('producto_id') not in (None, ''):
+        prod = next((p for p in cierres.productos_de(m, negocio, todos=True) if p['id'] == b['producto_id']), None)
+        if not prod:
+            abort(400)
+    cuotas = b.get('cuotas')
+    if not isinstance(cuotas, list) or not 1 <= len(cuotas) <= 36:
+        abort(400)
+    limpias = []
+    for x in cuotas:
+        if not isinstance(x, dict):
+            abort(400)
+        monto, vence = _numero(x.get('monto'), 1e7), _fecha_o_none(x.get('vence'))
+        if not monto or not vence:
+            abort(400)
+        limpias.append({'monto': monto, 'vence': vence, 'pagado': _fecha_o_none(x.get('pagado'))})
+    if abs(sum(x['monto'] for x in limpias) - precio) > 1:
+        abort(400)
+    fee = _numero(b.get('fee'), 1e6) or None
+    fee_desde = _fecha_o_none(b.get('fee_desde'))
+    if fee and not fee_desde:
+        fee_desde = cierres.sumar_meses(fecha, ((prod or {}).get('fee_desde_mes') or 2) - 1)
+    fin = _fecha_o_none(b.get('fin'))
+    if not fin and prod and prod['duracion_meses']:
+        fin = cierres.sumar_meses(fecha, prod['duracion_meses'])
+    quien = usuario_actual()['email']
+    if nuevo_nombre:
+        with m.begin() as c:
+            cuenta_id = c.execute(insert(db.cuentas).values(negocio=negocio, nombre=nuevo_nombre, grupo='Activas', propia=False, activo=True,
+                                                            moneda='USD', alta=fecha, meta_cuentas=[], youtube_cuentas=[], calendarios=[],
+                                                            campanas=[], ficha={})).inserted_primary_key[0]
+        db.auditar(m, quien, 'crear_cuenta', f'{negocio}:{cuenta_id}', None, {'nombre': nuevo_nombre, 'desde': 'cierre'})
+    else:
+        cuenta_id = b['cuenta_id']
+    d = {'cuenta_id': cuenta_id, 'producto_id': prod['id'] if prod else None,
+         'producto': _texto(b.get('producto'), 200) or (prod['nombre'] if prod else 'Venta'), 'fecha': fecha, 'precio': precio,
+         'fee': fee, 'fee_desde': fee_desde if fee else None, 'fin': fin, 'modalidad': _texto(b.get('modalidad'), 60) or 'Contado',
+         'pauta': _numero(b.get('pauta'), 1e7), 'nota': _texto(b.get('nota'), 2000)}
+    cid = cierres.crear_cierre(m, negocio, d, limpias, quien)
+    dinero.generar_fees(m, negocio, _hoy())
+    db.auditar(m, quien, 'crear_cierre', f'{negocio}:{cid}', None, dict(d, cuotas=limpias))
+    return jsonify(id=cid, cuenta_id=cuenta_id), 201
+
+
+@bp.patch('/<negocio>/cierres/<int:cierre_id>')
+@requiere('admin')
+@datos_de_cuentas
+def cierres_editar(negocio, cierre_id):
+    ids = {c['id'] for c in cuentas_visibles(usuario_actual(), negocio)}
+    t = db.cierres
+    with current_app.motor.connect() as c:
+        antes = c.execute(select(t).where(t.c.id == cierre_id, t.c.negocio == negocio, t.c.activo.is_(True))).first()
+    if not antes or antes.cuenta_id not in ids:
+        abort(404)
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        abort(400)
+    if b.get('borrar') is True:
+        cierres.borrar_cierre(current_app.motor, negocio, cierre_id)
+        db.auditar(current_app.motor, usuario_actual()['email'], 'borrar_cierre', f'{negocio}:{cierre_id}', dict(antes._mapping), None)
+        return jsonify(ok=True)
+    d = {}
+    if 'nota' in b:
+        d['nota'] = _texto(b['nota'], 2000)
+    if 'pauta' in b:
+        d['pauta'] = _numero(b['pauta'], 1e7)
+    if 'fin' in b:
+        d['fin'] = _fecha_o_none(b['fin'])
+    if not d:
+        abort(400)
+    with current_app.motor.begin() as c:
+        c.execute(update(t).where(t.c.id == cierre_id).values(**d))
+    db.auditar(current_app.motor, usuario_actual()['email'], 'editar_cierre', f'{negocio}:{cierre_id}', dict(antes._mapping), d)
+    return jsonify(ok=True)
+
+
+@bp.get('/<negocio>/socios')
+@requiere('admin')
+def socios_ver(negocio):
+    m, hoy, cfg = current_app.motor, _hoy(), NEGOCIOS[negocio]
+    dinero.generar_fees(m, negocio, hoy)
+    r = socios.liquidar(m, negocio, hoy, cfg)
+    r['por_cobrar'] = socios.por_cobrar(m, negocio, hoy, cfg)
+    r['hoy'] = hoy.isoformat()
+    r['productos'] = [{'id': p['id'], 'nombre': p['nombre']} for p in cierres.productos_de(m, negocio, todos=True)]
+    return jsonify(r)
+
+
+def _regla_cuerpo(b, parcial):
+    d = {}
+    for k in ('nombre',):
+        if k in b or not parcial:
+            d[k] = _texto(b.get(k), 200)
+            if not d[k]:
+                abort(400)
+    if 'desde' in b or not parcial:
+        d['desde'] = _fecha_o_none(b.get('desde'))
+        if not d['desde']:
+            abort(400)
+    if 'hasta' in b:
+        d['hasta'] = _fecha_o_none(b.get('hasta'))
+    if 'modo' in b or not parcial:
+        if b.get('modo') not in socios.MODOS:
+            abort(400)
+        d['modo'] = b['modo']
+
+    def pcts(v):
+        if not isinstance(v, list) or not 1 <= len(v) <= 6:
+            abort(400)
+        out = []
+        for x in v:
+            if not isinstance(x, list) or len(x) != 2 or not isinstance(x[0], str) or not x[0].strip():
+                abort(400)
+            p = _numero(x[1], 100)
+            if p is None:
+                abort(400)
+            out.append([x[0].strip()[:60], p])
+        if abs(sum(x[1] for x in out) - 100) > 0.01:
+            abort(400)
+        return out
+    if 'socios' in b or not parcial:
+        d['socios'] = pcts(b.get('socios'))
+    if 'por_producto' in b:
+        if not isinstance(b['por_producto'], dict):
+            abort(400)
+        d['por_producto'] = {str(int(k)): pcts(v) for k, v in b['por_producto'].items() if str(k).isdigit()}
+    for k in ('pone_pauta', 'cobra'):
+        if k in b:
+            d[k] = _texto(b.get(k), 60) or None
+    if 'estado' in b:
+        if b['estado'] not in ('vigente', 'propuesta'):
+            abort(400)
+        d['estado'] = b['estado']
+    if 'nota' in b:
+        d['nota'] = _texto(b.get('nota'), 2000)
+    if d.get('hasta') and d.get('desde') and d['hasta'] < d['desde']:
+        abort(400)
+    return d
+
+
+@bp.post('/<negocio>/reglas')
+@requiere('admin')
+def reglas_crear(negocio):
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        abort(400)
+    d = _regla_cuerpo(b, False)
+    with current_app.motor.begin() as c:
+        nuevo = c.execute(insert(db.reglas_reparto).values(negocio=negocio, activo=True, **d)).inserted_primary_key[0]
+    db.auditar(current_app.motor, usuario_actual()['email'], 'crear_regla_reparto', f'{negocio}:{nuevo}', None, d)
+    return jsonify(id=nuevo), 201
+
+
+@bp.patch('/<negocio>/reglas/<int:regla_id>')
+@requiere('admin')
+def reglas_editar(negocio, regla_id):
+    t = db.reglas_reparto
+    with current_app.motor.connect() as c:
+        antes = c.execute(select(t).where(t.c.id == regla_id, t.c.negocio == negocio, t.c.activo.is_(True))).first()
+    if not antes:
+        abort(404)
+    b = request.get_json(silent=True)
+    if not isinstance(b, dict):
+        abort(400)
+    d = {'activo': False} if b.get('borrar') is True else _regla_cuerpo(b, True)
+    if not d:
+        abort(400)
+    with current_app.motor.begin() as c:
+        c.execute(update(t).where(t.c.id == regla_id).values(**d))
+    db.auditar(current_app.motor, usuario_actual()['email'], 'editar_regla_reparto', f'{negocio}:{regla_id}', dict(antes._mapping), d)
+    return jsonify(ok=True)
+
+
+CATEGORIAS = {'ingreso': ['Setups', 'Fees mensuales', 'Comisiones', 'Eventos', 'Otros ingresos'],
               'gasto': ['Pauta propia', 'Herramientas', 'Comisión de Stripe', 'Equipo', 'Comisiones de closers', 'Impuestos', 'Otros gastos']}
 
 

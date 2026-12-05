@@ -40,6 +40,8 @@
   // ---- Íconos de trazo (duotono: relleno leve + trazo) ----
   var ICO = {
     casa: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+    etiqueta: 'M3 4v7l9.5 9.5a1.5 1.5 0 0 0 2.1 0l5.9-5.9a1.5 1.5 0 0 0 0-2.1L11 3H4a1 1 0 0 0-1 1zM7.5 7.5h.01',
+    reparto: 'M12 3v9h9a9 9 0 1 1-9-9zM15 3.5a9 9 0 0 1 5.5 5.5H15z',
     tendencia: 'M3 17l6-6 4 4 8-8M15 7h6v6',
     megafono: 'M3 10v4a1 1 0 0 0 1 1h3l7 4V5L7 9H4a1 1 0 0 0-1 1zM18 8.5a5 5 0 0 1 0 7',
     billetera: 'M4 7h15a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8l3-4h11M16 14h2',
@@ -93,7 +95,18 @@
     document.getElementById('lateral').innerHTML = html;
   }
 
-  // ---- Barra de arriba: Negocio · Cuenta · Período (la misma en todas las pestañas) ----
+  // ---- Barra de arriba: Cliente · Período (la misma en todas las pestañas) ----
+  // Acciones secundarias de una pantalla: un solo botón «Opciones» que no compite con la navegación
+  function opciones(items) {
+    items = items.filter(Boolean);
+    if (!items.length) return '';
+    return '<details class="mas"><summary class="btn-sec">Opciones<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div class="mas-menu" role="menu">' +
+      items.map(function (i) { return '<button type="button" role="menuitem" ' + i[1] + '>' + esc(i[0]) + '</button>'; }).join('') + '</div></details>';
+  }
+  document.addEventListener('click', function (e) {
+    var abiertos = document.querySelectorAll('details.mas[open]');
+    Array.prototype.forEach.call(abiertos, function (d) { if (!d.contains(e.target) || e.target.closest('.mas-menu button')) d.removeAttribute('open'); });
+  }, true);
   function iso(d) { return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); }
   function fechaD(s) { var p = s.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
   function masDias(s, n) { var d = fechaD(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); }
@@ -145,15 +158,13 @@
   function barraCtx() {
     var el = document.getElementById('ctx-barra'); if (!el) return;
     var cfg = NEGOCIOS[estado.negocio], c = ctx(), lista = cuentasCtx();
-    var negs = negociosVisibles();
-    var h = '<label class="ctx-campo"><span>Negocio</span><select class="ctx-sel" id="ctx-negocio"' + (negs.length < 2 ? ' disabled' : '') + '>' +
-      negs.map(function (k) { return '<option value="' + k + '"' + (k === estado.negocio ? ' selected' : '') + '>' + esc(NEGOCIOS[k].nombre) + '</option>'; }).join('') + '</select></label>';
-    var ops = '';
+    // El negocio se elige en un solo lugar: arriba del menú de la izquierda
+    var h = '', ops = '';
     if (puedePropia()) ops += '<option value="propia"' + (c.cuenta === 'propia' ? ' selected' : '') + '>Nuestra empresa (' + esc(cfg.corto) + ')</option>';
     var clientes = lista.filter(function (x) { return !x.propia; });
     ops += '<option value="clientes"' + (c.cuenta === 'clientes' ? ' selected' : '') + '>Todos los ' + esc(cfg.voc.cuentas.toLowerCase()) + ' (' + clientes.length + ')</option>';
     if (clientes.length) ops += '<optgroup label="' + esc(cfg.voc.cuentas) + '">' + clientes.map(function (x) { return '<option value="' + x.id + '"' + (c.cuenta === String(x.id) ? ' selected' : '') + '>' + esc(x.nombre) + '</option>'; }).join('') + '</optgroup>';
-    h += '<label class="ctx-campo"><span>Cuenta</span><select class="ctx-sel" id="ctx-cuenta">' + ops + '</select></label>';
+    h += '<label class="ctx-campo"><span>Cliente</span><select class="ctx-sel" id="ctx-cuenta">' + ops + '</select></label>';
     h += '<label class="ctx-campo"><span>Período</span><select class="ctx-sel" id="ctx-periodo">' + PERIODOS.map(function (p) { return '<option value="' + p[0] + '"' + (p[0] === PER.tipo ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select></label>';
     if (PER.tipo === 'rango') {
       h += '<label class="ctx-campo"><span>Desde</span><input class="ctx-sel" type="date" id="ctx-desde" value="' + c.desde + '" max="' + c.hoy + '"></label>' +
@@ -336,7 +347,7 @@
   function inicioFee(cfg, d) {
     var c = calcTpa(d, cfg);
     var gastos = d.gastos.reduce(function (a, g) { return a + g[1]; }, 0), stripe = (d.gastos.filter(function (g) { return /Stripe/.test(g[0]); })[0] || [0, 0])[1];
-    var cash = c.setup + c.pagado, cashNeto = cash - stripe, flujo = cashNeto - (gastos - stripe), porSocio = flujo / cfg.socios.length;
+    var cash = c.setup + c.pagado, cashNeto = cash - stripe, flujo = cashNeto - (gastos - stripe), nuevos = d.nuevos != null ? d.nuevos : d.setups.length;
     var porCobrar = c.vencido + c.pendiente, ltv = cfg.cobro.setup + cfg.cobro.fee * 8;
     var h = cabecera('Inicio', 'Salud del negocio · USD');
     h += inicioEmbudo() + '<h2 class="titulo-2">Dinero · mes en curso (' + MESES[estado.mes] + ')</h2>';
@@ -345,21 +356,20 @@
       tarjeta({ nombre: 'Cash collected neto', valor: us(cashNeto), pct: pct(cashNeto, cash), sub: 'setups + fees cobrados · sin ' + us(stripe) + ' de Stripe', ir: ['Ver finanzas', 'finanzas'] }) +
       tarjeta({ nombre: 'Flujo de caja neto', oro: true, valor: us(flujo), pct: pct(flujo, cashNeto), sub: 'cash neto menos ' + us(gastos - stripe) + ' de gastos', barra: { pct: pct(flujo, d.proy.flujo), txt: pct(flujo, d.proy.flujo) + '% de ' + us(d.proy.flujo) + ' proyectado' }, ir: ['Ver gastos', 'finanzas'] }) +
       tarjeta({ nombre: 'Fees por cobrar', clave: true, ambar: true, valor: us(porCobrar), sub: us(c.vencido) + ' vencido · ' + us(c.pendiente) + ' por vencer', ir: ['Ver suscripciones', 'cobros'] }) +
-      tarjeta({ nombre: 'Clientes nuevos', valor: String(d.setups.length), sub: 'setup de ' + us(cfg.cobro.setup) + ' cada uno', barra: { pct: pct(d.setups.length, d.proy.setups), estado: juicio(d.setups.length, d.proy.setups), txt: pct(d.setups.length, d.proy.setups) + '% de ' + d.proy.setups + ' proyectados' }, ir: ['Ver ventas TPA', 'ag-ventas'] }) +
+      tarjeta({ nombre: 'Clientes nuevos', valor: String(nuevos), sub: 'cerraron y pagaron en el mes', barra: { pct: pct(nuevos, d.proy.setups), estado: juicio(nuevos, d.proy.setups), txt: pct(nuevos, d.proy.setups) + '% de ' + d.proy.setups + ' proyectados' }, ir: ['Ver ventas TPA', 'ag-ventas'] }) +
       tarjeta({ nombre: 'Clientes activos', valor: String(c.activos), sub: d.bajas + ' bajas este mes · churn ' + pct(d.bajas, c.activos) + '%', barra: { pct: pct(c.activos, d.proy.cuentas), estado: juicio(c.activos, d.proy.cuentas), txt: pct(c.activos, d.proy.cuentas) + '% de ' + d.proy.cuentas + ' proyectados' }, ir: ['Ver clientes', 'recursos'] }) +
       '</div>';
     h += secundarias('ini-tpa', [
       secItem('Gastos', us(gastos), 'pauta propia, herramientas, Stripe', pct(gastos, cash)),
-      secItem('Ganancia por socio', us(porSocio), cfg.socios.map(function (s) { return s.nombre + ' ' + s.pct + '%'; }).join(' · ')),
       secItem('Pauta propia (TPA)', us(d.pautaPropia), 'Meta y YouTube · proyectado ' + us(d.proy.pautaPropia)),
-      secItem('Saldo de pauta Mateo → Luis', us(pautaSocios(cfg, d).saldo), 'pauta cargada a la tarjeta de Luis · 50% cada uno'),
+      (d.entreSocios && !d.entreSocios.sin_reglas ? secItem('Entre socios', us(d.entreSocios.monto), d.entreSocios.monto ? d.entreSocios.de + ' le transfiere a ' + d.entreSocios.a + ' · todo el historial' : 'al día') : ''),
       secItem('LTV estimado', us(ltv), 'setup + 8 meses de fee promedio'),
       secItem('Churn del mes', d.bajas + ' bajas', 'sobre ' + c.activos + ' clientes activos', pct(d.bajas, c.activos))
     ], ['Ver el detalle en Finanzas', 'finanzas']);
     var pc = pct(cash, d.proy.cash);
     h += '<div class="bloques">' +
       bloque('Proyección del mes', anillo(pc, us(cash) + ' de ' + us(d.proy.cash), 'Faltan ' + us(Math.max(0, d.proy.cash * AVANCE - cash)) + ' para ir al ritmo (la marca es dónde habría que estar hoy).', 'Pasó el ' + Math.round(AVANCE * 100) + '% del período') +
-        lineas([['Cash collected', cash, d.proy.cash], ['Setups', c.setup, d.proy.setups * cfg.cobro.setup], ['Fees cobrados', c.pagado, d.proy.mrr], ['Flujo de caja neto', flujo, d.proy.flujo], ['Clientes nuevos', d.setups.length, d.proy.setups, true], ['Pauta propia', d.pautaPropia, d.proy.pautaPropia]]) +
+        lineas([['Cash collected', cash, d.proy.cash], ['Setups', c.setup, d.proy.setups * cfg.cobro.setup], ['Fees cobrados', c.pagado, d.proy.mrr], ['Flujo de caja neto', flujo, d.proy.flujo], ['Clientes nuevos', nuevos, d.proy.setups, true], ['Pauta propia', d.pautaPropia, d.proy.pautaPropia]]) +
         '<p class="ini-nota">Proyección de Indicadores: clientes × fee, setups y churn esperado.</p>', ['Ver proyección', 'indicadores'], ' ini-proyeccion" data-estado="' + juicio(cash, d.proy.cash)) +
       bloque('Ingresos por categoría', dona([['Fees mensuales', c.pagado, 'fees'], ['Setups', c.setup, 'setup']], 'Cash collected'), ['Ver finanzas', 'finanzas']) + '</div>';
     var mesesD = d.meses.slice(); mesesD[4] = [mesesD[4][0], cash, mesesD[4][2]];
@@ -503,7 +513,7 @@
     return (x < 0 ? '−' : '') + '$' + Math.round(Math.abs(x)).toLocaleString('es-CO') + ' ' + mon;
   }
   function conUsd(x, mon, usd) { return (mon || 'USD').toUpperCase() === 'USD' || x == null ? plata(x, 'USD') : plata(x, mon) + ' <span class="e12">≈ ' + us(usd || 0) + '</span>'; }
-  window.SUITE = { esc: esc, us: us, plata: plata, conUsd: conUsd, tarjeta: tarjeta, secItem: secItem, secundarias: secundarias, bloque: bloque, menusDe: menusDe,
+  window.SUITE = { esc: esc, us: us, plata: plata, conUsd: conUsd, tarjeta: tarjeta, opciones: opciones, secItem: secItem, secundarias: secundarias, bloque: bloque, menusDe: menusDe,
     negocio: function () { return estado.negocio; }, sesion: function () { return SESION; }, ctx: ctx, q: q, cuentas: cuentasCtx,
     // Una pantalla cambia la cuenta de arriba (p. ej. «ver solo este cliente»)
     elegirCuenta: function (c) { guardar('suite_cuenta_' + estado.negocio, String(c)); render(); },

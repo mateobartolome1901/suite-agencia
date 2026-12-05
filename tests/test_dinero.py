@@ -27,17 +27,63 @@ def test_cobro_pagado_entra_en_finanzas(app, admin):
     assert f['ingresos']['Setups'] == 750 and f['gastos']['Herramientas'] == 97
 
 
-def test_reparto_tpa_pauta_de_luis_y_transferencia_de_mateo(admin):
-    cfg = {'socios': [['Mateo', 50], ['Luis', 50]], 'pagador_pauta': 'Luis'}
-    movs = [{'tipo': 'transferencia', 'socio': 'Mateo', 'socio_destino': 'Luis', 'monto_usd': 300, 'fecha': '2026-11-05', 'concepto': ''}]
-    r = dinero.reparto(cfg, movs, 1000, 2000)
-    assert r['saldo'] == 200 and r['otro'] == 'Mateo'  # Mateo debía 500 y pasó 300
-    luis = next(s for s in r['socios'] if s['nombre'] == 'Luis')
-    assert luis['puso'] == 700 and luis['ganancia'] == 1000
+def _post(cli, ruta, cuerpo):
+    r = cli.post(ruta, json=cuerpo, headers={'X-CSRF': cli.csrf})
+    assert r.status_code == 201, (ruta, r.status_code)
+    return r.get_json()
+
+
+def test_historial_tpa_por_cierre_reparte_como_lo_acordado(admin):
+    """Acuerdo de inicio (50/50, coaching 100% Luis, pauta de Mateo) y 80/20 por cierre (pauta de Luis): mismos números
+    que la página «Cuentas Top Producer»."""
+    prods = admin.get('/api/tpa/productos').get_json()['productos']
+    sistema = next(p for p in prods if p['nombre'].startswith('Sistema de adquisición'))
+    vip3 = next(p for p in prods if p['nombre'].endswith('3 meses'))
+    _post(admin, '/api/tpa/reglas', {'nombre': 'Acuerdo de inicio', 'desde': '2026-11-14', 'hasta': '2026-11-22', 'modo': 'por_cierre',
+                                    'socios': [['Luis', 50], ['Mateo', 50]], 'por_producto': {str(vip3['id']): [['Luis', 100], ['Mateo', 0]]},
+                                    'pone_pauta': 'Mateo', 'cobra': 'Luis'})
+    _post(admin, '/api/tpa/reglas', {'nombre': '80/20 por cierre', 'desde': '2026-11-23', 'hasta': '2026-12-01', 'modo': 'por_cierre',
+                                    'socios': [['Luis', 80], ['Mateo', 20]], 'pone_pauta': 'Luis', 'cobra': 'Luis'})
+    y = _post(admin, '/api/tpa/cierres', {'cliente_nuevo': 'Yuraima', 'producto_id': sistema['id'], 'fecha': '2026-11-22', 'precio': 3500,
+                                          'fee': 750, 'pauta': 500, 'cuotas': [{'monto': 1750, 'vence': '2026-11-22', 'pagado': '2026-11-22'},
+                                                                              {'monto': 1750, 'vence': '2026-12-22'}]})
+    _post(admin, '/api/tpa/cierres', {'cuenta_id': y['cuenta_id'], 'producto_id': vip3['id'], 'fecha': '2026-11-22', 'precio': 4000,
+                                      'cuotas': [{'monto': 2000, 'vence': '2026-11-22', 'pagado': '2026-11-22'}, {'monto': 2000, 'vence': '2026-12-22'}]})
+    _post(admin, '/api/tpa/cierres', {'cliente_nuevo': 'Susana León', 'producto_id': vip3['id'], 'fecha': '2026-12-01', 'precio': 4000,
+                                      'pauta': 741.82, 'cuotas': [{'monto': 4000, 'vence': '2026-12-01', 'pagado': '2026-12-01'}]})
+    r = admin.get('/api/tpa/socios').get_json()
+    c = r['totales']['corresponde']
+    assert round(r['totales']['cobrado'], 2) == 7750
+    assert round(c['Mateo'], 2) == 1776.64 and round(c['Luis'], 2) == 5973.36
+    assert round(r['totales']['saldo']['Mateo'], 2) == 1776.64  # Luis le pasa 1.776,64
+    pend = {f['detalle'].split(' · ')[1][:7]: f['reparte'] for f in r['por_cobrar']}
+    assert any(round(v.get('Mateo', 0), 2) == 875 for v in pend.values())  # cuota 2 del sistema: 875 cada uno
+    # una transferencia baja el saldo
+    _post(admin, '/api/tpa/movimientos', {'tipo': 'transferencia', 'fecha': '2026-12-04', 'monto': 1776.64, 'socio': 'Luis', 'socio_destino': 'Mateo'})
+    r = admin.get('/api/tpa/socios').get_json()
+    assert abs(r['totales']['saldo']['Mateo']) < 0.01
     malo = {'tipo': 'transferencia', 'fecha': '2026-11-05', 'monto': 10, 'socio': 'Mateo', 'socio_destino': 'Pedro'}
     assert admin.post('/api/tpa/movimientos', json=malo, headers={'X-CSRF': admin.csrf}).status_code == 400
-    bueno = dict(malo, socio_destino='Luis')
-    assert admin.post('/api/tpa/movimientos', json=bueno, headers={'X-CSRF': admin.csrf}).status_code == 201
+    # el cliente cuenta como cerrado y suscriptor recién con el pago; el fee arranca el mes 2
+    cs = admin.get('/api/tpa/cierres').get_json()['cierres']
+    ys = next(x for x in cs if x['cuenta'] == 'Yuraima' and x['fee'])
+    assert ys['estado'] == 'pagado' and ys['suscriptor'] and ys['fee_desde'] == '2026-12-22'
+
+
+def test_semanal_devuelve_adelantos_y_arrastra_el_negativo(app, admin):
+    m = app.motor
+    _post(admin, '/api/plastia/reglas', {'nombre': 'Semanal', 'desde': '2026-10-05', 'hasta': '2026-10-18', 'modo': 'semanal',
+                                         'socios': [['Ana', 80], ['Beto', 20]], 'pone_pauta': 'Ana', 'cobra': 'Ana'})
+    pauta1, _ = dinero.pauta_propia(m, 'plastia', dt.date(2026, 10, 5), dt.date(2026, 10, 11))
+    pauta2, _ = dinero.pauta_propia(m, 'plastia', dt.date(2026, 10, 12), dt.date(2026, 10, 18))
+    cu = [c for c in db.cuentas_de(m, 'plastia') if not c['propia']][0]
+    _post(admin, '/api/plastia/cierres', {'cuenta_id': cu['id'], 'fecha': '2026-10-14', 'precio': 5000,
+                                          'cuotas': [{'monto': 5000, 'vence': '2026-10-14', 'pagado': '2026-10-14'}]})
+    r = admin.get('/api/plastia/socios').get_json()
+    s = [l for l in r['lineas'] if l['tipo'] == 'semana' and l['regla'] == 'Semanal']
+    assert len(s) == 2 and s[0]['reparte']['Ana'] == 0 and round(s[0]['arrastre'], 2) == round(pauta1, 2)
+    g = 5000 - pauta2 - pauta1
+    assert round(s[1]['reparte']['Beto'], 2) == round(g * 0.2, 2) and round(s[1]['recupera']['Ana'], 2) == round(pauta1 + pauta2, 2)
 
 
 def test_resumen_inicio_tiene_la_forma_de_la_pantalla(admin):

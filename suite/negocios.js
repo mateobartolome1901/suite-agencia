@@ -18,11 +18,11 @@ var NEGOCIOS = {
     // para nuestra empresa y para los clínicas.
     menus: [
       { grupo: null, items: [['resumen', 'Inicio', 'casa'], ['tareas', 'Tareas', 'check']] },
-      { grupo: 'Publicidad', items: [['campanas', 'Campañas', 'megafono'], ['semanal', 'Reportes semanales', 'informe']] },
-      { grupo: 'Ventas', items: [['citas', 'Citas', 'calendario'], ['llamadas', 'Llamadas', 'video', 'en proceso'], ['seguimientos', 'Seguimientos', 'reloj'], ['cierres', 'Cierres', 'libro'], ['contactos', 'Contactos', 'personas'], ['conversaciones', 'Conversaciones', 'chat'], ['rendimiento', 'Closers', 'trofeo']] },
+      { grupo: 'Publicidad', items: [['campanas', 'Campañas', 'megafono'], ['semanal', 'Reporte semanal', 'informe']] },
+      { grupo: 'Ventas', items: [['citas', 'Citas', 'calendario'], ['seguimientos', 'Seguimientos', 'reloj'], ['cierres', 'Cierres', 'libro'], ['contactos', 'Contactos', 'personas'], ['conversaciones', 'Conversaciones', 'chat'], ['rendimiento', 'Closers', 'trofeo'], ['llamadas', 'Llamadas', 'video', 'en proceso']] },
       { grupo: 'Contenido', items: [['guiones', 'Guiones', 'guion'], ['tablero-edicion', 'Tablero de edición', 'tablero'], ['storyboards', 'Storyboards', 'video'], ['estilos', 'Estilos de edición', 'paleta'], ['redes', 'Redes sociales', 'tendencia', 'en proceso']] },
-      { grupo: 'Finanzas', items: [['finanzas', 'Ingresos y gastos', 'billetera'], ['cobros', 'Cobros', 'tarjeta']] },
-      { grupo: 'Configuración', items: [['recursos', 'Cuentas y conexiones', 'ficha'], ['indicadores', 'Metas', 'diana'], ['usuarios', 'Usuarios', 'usuario']] }
+      { grupo: 'Finanzas', items: [['finanzas', 'Ingresos y gastos', 'billetera'], ['cobros', 'Cobros', 'tarjeta'], ['productos', 'Productos', 'etiqueta']] },
+      { grupo: 'Configuración', items: [['recursos', 'Clientes y conexiones', 'ficha'], ['indicadores', 'Metas', 'diana'], ['usuarios', 'Usuarios', 'usuario']] }
     ]
   },
   tpa: {
@@ -31,7 +31,7 @@ var NEGOCIOS = {
     corto: 'TPA',
     sigla: 'TPA',
     modelo: 'fee',
-    modeloTxt: 'Setup US$4,000 + fee mensual US$750',
+    modeloTxt: 'Sistema US$4,500 + US$750/mes · Mentoría VIP',
     ico: '#E01010',
     // Logo propuesto (TPA no tenía): ícono rojo con barras que suben + palabra en Space Grotesk
     logo: '<svg viewBox="0 0 186 52" width="186" height="52" role="img" aria-label="Top Producer Acquisition"><defs><linearGradient id="tpa-caja" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF1919"/><stop offset="1" stop-color="#B90000"/></linearGradient></defs>' +
@@ -40,7 +40,7 @@ var NEGOCIOS = {
       '<path d="M12 22l9-7 5 4 9-8" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' +
       '<text x="60" y="25" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="15.5" fill="#F3F3F3" letter-spacing=".2">TOP PRODUCER</text>' +
       '<text x="61" y="41" font-family="Space Grotesk, sans-serif" font-weight="600" font-size="8.6" fill="#FF4040" letter-spacing="3.05">ACQUISITION</text></svg>',
-    socios: [{ nombre: 'Mateo', pct: 50 }, { nombre: 'Luis', pct: 50 }],
+    socios: [{ nombre: 'Luis', pct: 80 }, { nombre: 'Mateo', pct: 20 }],
     voc: { cuenta: 'Cliente', cuentas: 'Clientes', contacto: 'Lead', contactos: 'Leads', vendedor: 'Setter', vendedores: 'Setters', servicio: 'Servicio', servicios: 'Servicios', citaPrincipal: 'Cita principal', citasPrincipales: 'Citas principales', calificacion: 'Llamada de calificación', compromiso: 'Compromiso' },
     vocAgencia: { cuenta: 'Cuenta', cuentas: 'Cuentas propias', contacto: 'Prospecto', contactos: 'Prospectos', servicio: 'Programa', servicios: 'Programas', citaPrincipal: 'Cierre', citasPrincipales: 'Cierres', compromiso: 'Pago del setup' },
     cobro: { setup: 4000, fee: 750 },
@@ -48,22 +48,22 @@ var NEGOCIOS = {
     // para nuestra empresa y para los clientes.
     menus: [
       { grupo: null, items: [['resumen', 'Inicio', 'casa'], ['tareas', 'Tareas', 'check']] },
-      { grupo: 'Publicidad', items: [['campanas', 'Campañas', 'megafono'], ['semanal', 'Reportes semanales', 'informe']] },
-      { grupo: 'Ventas', items: [['citas', 'Citas', 'calendario'], ['llamadas', 'Llamadas', 'video', 'en proceso'], ['seguimientos', 'Seguimientos', 'reloj'], ['cierres', 'Cierres', 'libro'], ['contactos', 'Contactos', 'personas'], ['conversaciones', 'Conversaciones', 'chat']] },
+      { grupo: 'Publicidad', items: [['campanas', 'Campañas', 'megafono'], ['semanal', 'Reporte semanal', 'informe']] },
+      { grupo: 'Ventas', items: [['citas', 'Citas', 'calendario'], ['seguimientos', 'Seguimientos', 'reloj'], ['cierres', 'Cierres', 'libro'], ['contactos', 'Contactos', 'personas'], ['conversaciones', 'Conversaciones', 'chat'], ['llamadas', 'Llamadas', 'video', 'en proceso']] },
       { grupo: 'Contenido', items: [['guiones', 'Guiones', 'guion'], ['tablero-edicion', 'Tablero de edición', 'tablero'], ['storyboards', 'Storyboards', 'video'], ['estilos', 'Estilos de edición', 'paleta'], ['redes', 'Redes sociales', 'tendencia', 'en proceso']] },
-      { grupo: 'Finanzas', items: [['finanzas', 'Ingresos y gastos', 'billetera'], ['cobros', 'Suscripciones', 'tarjeta']] },
-      { grupo: 'Configuración', items: [['recursos', 'Cuentas y conexiones', 'ficha'], ['indicadores', 'Metas', 'diana'], ['usuarios', 'Usuarios', 'usuario']] }
+      { grupo: 'Finanzas', items: [['finanzas', 'Ingresos y gastos', 'billetera'], ['cobros', 'Cobros y suscripciones', 'tarjeta'], ['productos', 'Productos', 'etiqueta'], ['socios', 'Socios', 'reparto']] },
+      { grupo: 'Configuración', items: [['recursos', 'Clientes y conexiones', 'ficha'], ['indicadores', 'Metas', 'diana'], ['usuarios', 'Usuarios', 'usuario']] }
     ]
   }
 };
 
 // Para qué sirve cada menú (del SOP), adaptado por negocio. Se muestra mientras el menú no está construido.
 var MENU_INFO = {
-  campanas: ['Publicidad', 'Gasto, citas agendadas y costo por cita de las campañas que cuentan para la cuenta elegida arriba, con sus anuncios (trazabilidad) y el cruce contra lo que reporta Meta.'],
+  campanas: ['Publicidad', 'Gasto, citas agendadas y costo por cita de las campañas que cuentan para el cliente elegido arriba, con sus anuncios y el cruce contra lo que reporta Meta.'],
   citas: ['Ventas', 'El calendario de GHL (día / semana / mes) con los indicadores de la agenda y la ficha de cada cita con el resultado de la llamada.'],
-  llamadas: ['Ventas', 'Las grabaciones de Fathom de cada llamada de venta: puntaje de la llamada, resumen, link a la grabación y al reporte, y qué cerró cada una. Hace falta conectar Fathom (Configuración › Cuentas y conexiones).'],
+  llamadas: ['Ventas', 'Las grabaciones de Fathom de cada llamada de venta: puntaje de la llamada, resumen, link a la grabación y al reporte, y qué cerró cada una. Hace falta conectar Fathom (Configuración › Clientes y conexiones).'],
   seguimientos: ['Ventas', 'Contactos en seguimiento o pendientes de pago, por fecha del próximo contacto.'],
-  cierres: ['Ventas', 'Nuestra empresa: clientes nuevos, CAC, setups y MRR. Un cliente: cada venta que cobró con sus costos (base de la comisión o prueba de retorno).'],
+  cierres: ['Ventas', 'Nuestra empresa: registrar un cierre (cliente + producto + forma de pago), clientes nuevos, CAC, MRR y renovaciones. Un cliente: cada venta que cobró con sus costos.'],
   contactos: ['Ventas', 'El contacto como eje: citas, ventas y anuncio de origen.'],
   conversaciones: ['Ventas', 'Los chats del CRM dentro de la suite: lista, chat y contacto.'],
   rendimiento: ['Ventas', 'Comisión de cada closer, KPI contra metas y tabla de posiciones.'],
@@ -73,10 +73,12 @@ var MENU_INFO = {
   'tablero-edicion': ['Contenido', 'El flujo de cada video: Guiones → Por editar → Storyboard → En corrección → Editando → Editados.'],
   storyboards: ['Contenido', 'Revisar el borrador de cada video antes de editarlo.'],
   estilos: ['Contenido', 'Catálogo de estilos de edición.'],
-  finanzas: ['Finanzas', 'Ingresos, gastos, reparto entre socios y lo que falta cobrar.'],
-  cobros: ['Finanzas', 'Setups, fees mensuales y comisiones por cobrar, con su estado.'],
+  finanzas: ['Finanzas', 'Ingresos y gastos del período (los cobros de los cierres entran solos), por cliente, y lo que falta cobrar.'],
+  cobros: ['Finanzas', 'Cuotas, fees mensuales y comisiones por cobrar, con su estado y quién es suscriptor activo.'],
+  productos: ['Finanzas', 'El catálogo: precio, fee mensual, duración y planes de cuotas de cada producto. Se usa al registrar un cierre.'],
+  socios: ['Finanzas', 'Cómo se reparte entre socios: reglas por período, cuentas de cada cierre o semana y lo que falta transferir.'],
   tareas: ['Inicio', 'Tablero del equipo. Las de hoy aparecen en el Inicio.'],
-  recursos: ['Configuración', 'Cada cuenta (la nuestra y los clientes): subcuenta de GHL, cuentas publicitarias, calendarios y campañas que cuentan, plan de cobro y ficha comercial. Estado de las conexiones.'],
+  recursos: ['Configuración', 'Nuestra empresa y cada cliente: subcuenta de GHL, cuentas publicitarias, qué campañas y calendarios cuentan, plan y ficha comercial.'],
   indicadores: ['Configuración', 'Metas contra las que se juzga todo: costos objetivo, tasas meta y proyección del mes.'],
   usuarios: ['Configuración', 'Usuarios, roles, cuentas que ve cada uno y menús visibles.']
 };

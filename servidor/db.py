@@ -142,9 +142,61 @@ cobros = Table(
     Column('nota', String(200)),
     Column('quien', String(200)),
     Column('activo', Boolean, default=True),
+    Column('cierre_id', Integer),                          # si sale de un cierre (cuota o fee)
 )
 
 # Tableros y listas genéricos: tareas, videos (tablero de edición), guiones, storyboards, estilos
+productos = Table(
+    'productos', meta,
+    Column('id', Integer, primary_key=True),
+    Column('negocio', String(30), nullable=False),
+    Column('nombre', String(200), nullable=False),
+    Column('precio', Float, nullable=False),               # pago inicial / único (USD)
+    Column('fee', Float),                                  # fee mensual (USD); vacío = pago único
+    Column('fee_desde_mes', Integer, default=2),           # el fee arranca en el mes N del cliente
+    Column('duracion_meses', Integer),                     # pago único por un período (para medir renovación)
+    Column('planes', JSON, default=list),                  # [{nombre, cuotas: [{pct, dias}]}]
+    Column('orden', Float, default=0),
+    Column('activo', Boolean, default=True),
+)
+
+cierres = Table(
+    'cierres', meta,
+    Column('id', Integer, primary_key=True),
+    Column('negocio', String(30), nullable=False),
+    Column('cuenta_id', Integer, nullable=False),
+    Column('producto_id', Integer),
+    Column('producto', String(200)),                       # nombre del producto al momento del cierre
+    Column('fecha', Date, nullable=False),
+    Column('precio', Float, nullable=False),               # lo acordado (con descuentos)
+    Column('fee', Float),                                  # fee mensual acordado
+    Column('fee_desde', Date),                             # primer fee
+    Column('fin', Date),                                   # fin del período pagado (renovación)
+    Column('modalidad', String(60)),                       # contado o el plan de cuotas elegido
+    Column('pauta', Float),                                # pauta que trajo este cierre (reparto por cierre)
+    Column('nota', Text),
+    Column('quien', String(200)),
+    Column('creado', DateTime, default=ahora),
+    Column('activo', Boolean, default=True),
+)
+
+reglas_reparto = Table(
+    'reglas_reparto', meta,
+    Column('id', Integer, primary_key=True),
+    Column('negocio', String(30), nullable=False),
+    Column('nombre', String(200), nullable=False),
+    Column('desde', Date, nullable=False),                 # vale para cierres (y cobros sueltos) desde esta fecha
+    Column('hasta', Date),                                 # vacío = sigue vigente
+    Column('modo', String(20), nullable=False),            # por_cierre | semanal
+    Column('socios', JSON, default=list),                  # [[nombre, pct]]
+    Column('por_producto', JSON, default=dict),            # {producto_id: [[nombre, pct]]} excepciones
+    Column('pone_pauta', String(60)),                      # quién adelanta la pauta (se le devuelve primero)
+    Column('cobra', String(60)),                           # a quién le entran los cobros
+    Column('estado', String(20), default='vigente'),       # vigente | propuesta
+    Column('nota', Text),
+    Column('activo', Boolean, default=True),
+)
+
 items = Table(
     'items', meta,
     Column('id', Integer, primary_key=True),

@@ -134,10 +134,11 @@
     var c = S().ctx();
     var h = '<header><div class="e19"><h1 class="titulo-1">Campañas · ' + esc(c.nombreCuenta) + '</h1><span class="e30">' + fechaCorta(r.desde) + '–' + fechaCorta(r.hasta) +
       ' vs ' + fechaCorta(r.anterior.desde) + '–' + fechaCorta(r.anterior.hasta) + ' · ' + esc(r.embudo) + '</span></div>' +
-      '<div class="cab-filtros e36"><button class="btn-sec" type="button" data-p-glosario aria-expanded="' + P.glosario + '">Glosario</button>' +
-      (esAdmin() && dondeGuardar() ? '<button class="btn-sec" type="button" data-p-editar aria-expanded="' + P.editar + '">Personalizar tarjetas</button>' : '') + '</div></header>';
-    var pest = [['resumen', 'Resumen'], ['anuncios', 'Anuncios'], ['meta', 'Cruce con Meta']];
-    if (esAdmin() && c.cuentaInfo) pest.push(['fuentes', 'Qué cuenta']);
+      '<div class="cab-filtros e36">' + S().opciones([[P.glosario ? 'Ocultar glosario' : 'Glosario: cómo se cuenta cada número', 'data-p-glosario'],
+        esAdmin() && dondeGuardar() ? [P.editar ? 'Terminar de personalizar' : 'Personalizar tarjetas', 'data-p-editar'] : null,
+        esAdmin() && c.cuentaInfo ? ['Qué campañas y calendarios cuentan', 'data-p-ficha="' + c.cuentaInfo.id + '"'] : null]) + '</div></header>';
+    if (P.pestana !== 'anuncios') P.pestana = 'resumen';
+    var pest = [['resumen', 'Resumen'], ['anuncios', 'Anuncios']];
     h += '<div class="seg" role="group" aria-label="Vista" style="align-self:flex-start">' + pest.map(function (p) { return '<button type="button" data-p-pestana="' + p[0] + '" aria-pressed="' + (P.pestana === p[0]) + '">' + p[1] + '</button>'; }).join('') + '</div>';
     if (P.aviso) h += '<div class="rend-alerta" data-nivel="cerca"><div class="e3"><span>' + esc(P.aviso) + '</span></div></div>';
     if (P.glosario) h += '<section class="caja ini-bloque"><div class="ini-bloque-cab"><h3 class="fin-h3">Glosario (igual en todas las pantallas)</h3></div><dl class="e33" style="margin:0">' +
@@ -192,6 +193,7 @@
       h += seccion('Por ' + voc.cuenta.toLowerCase(), 'tocá una para verla sola', chips + tabla);
     }
     h += '<div class="bloques">' + bloqueGraf('Leads y citas agendadas por día', S().ctx().nombreCuenta, tendencia(r.tendencia, r.kpi.leads.valor > 0)) + '<div></div></div>';
+    if (r.por_campana && r.por_campana.length) h += vistaMeta(r);
     return h;
   }
   function tendencia(dias, conLeads) {
@@ -217,7 +219,7 @@
     var k = r.kpi, sin = k.citas.valor - k.de_anuncios.valor;
     var nota = 'Calendario: ' + k.citas.valor + ' citas agendadas en el período (' + k.de_anuncios.valor + ' de anuncios' + (sin ? ', ' + sin + ' sin anuncio de origen' : '') + '). Meta: ' + k.agendas_meta.valor + ' agendas. ' +
       'La diferencia suele ser: contactos que agendaron dos veces (acá cuentan una), citas que Meta atribuye a otro día, o citas cuyo contacto no trae el anuncio.';
-    return seccion('Cruce con Meta', 'el gasto es el mismo que muestra el Administrador de anuncios para estas campañas y fechas', '<div class="caja">' + tabla + '<p class="ini-nota">' + esc(nota) + '</p></div>');
+    return seccion('Por campaña y cruce con Meta', 'el gasto es el mismo que muestra el Administrador de anuncios para estas campañas y fechas', '<div class="caja">' + tabla + '<p class="ini-nota">' + esc(nota) + '</p></div>');
   }
 
   function vistaAnuncios(t) {
@@ -241,74 +243,11 @@
     return '<section class="caja ini-bloque"><div class="e19"><h2 class="titulo-2">Qué anuncios traen citas</h2></div>' + cuerpo + '</section>';
   }
 
-  // ---- Qué cuenta: campañas y calendarios de esta cuenta, elegidos acá mismo ----
-  var TIPOS = [['calificacion', 'Llamada de venta / evaluación'], ['principal', 'Cita principal'], ['entrada', 'Primer contacto']];
-  function vistaFuentes() {
-    var f = P.fuentes, cu = P.cuentaCfg, c = S().ctx();
-    if (!f || !cu) return '<section class="caja ini-bloque"><p class="vacio">Leyendo campañas de Meta y calendarios de GHL…</p></section>';
-    var pasoCuenta = c.propia ? 'calificacion' : 'principal';
-    var elegC = {}; (cu.campanas || []).forEach(function (x) { elegC[x.id] = 1; });
-    var pref = (cu.campanas_prefijos && cu.campanas_prefijos.length ? cu.campanas_prefijos : (cu.prefijos_fabrica || []));
-    function auto(nombre) { var n = (nombre || '').toLowerCase(); return pref.some(function (p) { return p && n.indexOf(p.toLowerCase()) === 0; }); }
-    var camp = f.campanas.slice().sort(function (a, b) { return (b.estado === 'ACTIVE') - (a.estado === 'ACTIVE') || a.nombre.localeCompare(b.nombre); });
-    var h = '<section class="caja ini-bloque"><div class="ini-bloque-cab"><h3 class="fin-h3">Campañas que cuentan · ' + esc(cu.nombre) + '</h3></div>' +
-      '<p class="e44" style="margin:0">Cuentan las que marques y, solas, las que empiezan con alguno de estos comienzos de nombre (separados por coma). Si no marcás ninguna y no hay comienzos, cuentan todas las de la cuenta publicitaria.</p>' +
-      '<label class="e100">Comienzan con<input class="e182" id="fu-prefijos" type="text" value="' + esc(pref.join(', ')) + '" placeholder="TPA, RMA | Top Producer"></label>' +
-      '<div class="fu-lista">' + (camp.length ? camp.map(function (x) {
-        var a = auto(x.nombre);
-        return '<label class="fu-fila"' + (a ? ' data-auto' : '') + '><input type="checkbox" data-fu-camp="' + esc(x.id) + '" data-nombre="' + esc(x.nombre) + '"' + (elegC[x.id] ? ' checked' : '') + '>' +
-          '<span><strong>' + esc(x.nombre) + '</strong> <span class="e12">' + esc(x.estado === 'ACTIVE' ? 'activa' : (x.estado || '').toLowerCase()) + (a ? ' · cuenta sola por el nombre' : '') + '</span></span></label>';
-      }).join('') : '<p class="vacio">No se pudieron leer campañas de Meta para esta cuenta.</p>') + '</div></section>';
-    var elegK = {}; (cu.calendarios || []).forEach(function (x) { elegK[x.id] = x.tipo; });
-    h += '<section class="caja ini-bloque"><div class="ini-bloque-cab"><h3 class="fin-h3">Calendarios de GHL que cuentan</h3></div>' +
-      '<p class="e44" style="margin:0">Marcá todos los calendarios donde se agendan las ' + (c.propia ? 'llamadas de venta' : 'citas') + ' de esta cuenta (cada embudo puede usar uno distinto). ' +
-      (c.propia ? 'Para nuestra empresa cuentan los de tipo «Llamada de venta».' : 'Para los clientes cuentan los de tipo «Cita principal».') + '</p>' +
-      '<div class="fu-lista">' + (f.calendarios.length ? f.calendarios.map(function (x) {
-        var t = elegK[x.id];
-        return '<div class="fu-fila"><input type="checkbox" id="fu-k-' + esc(x.id) + '" data-fu-cal="' + esc(x.id) + '" data-nombre="' + esc(x.nombre) + '"' + (t ? ' checked' : '') + '>' +
-          '<label for="fu-k-' + esc(x.id) + '"><strong>' + esc(x.nombre) + '</strong>' + (x.activo ? '' : ' <span class="e12">inactivo</span>') + '</label>' +
-          '<select data-fu-tipo="' + esc(x.id) + '" aria-label="Tipo de cita">' + TIPOS.map(function (o) { return '<option value="' + o[0] + '"' + ((t || pasoCuenta) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
-      }).join('') : '<p class="vacio">No se pudieron leer calendarios de GHL para esta cuenta.</p>') + '</div></section>';
-    if (f.avisos && f.avisos.length) h += '<div class="caja"><ul class="e144">' + f.avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul></div>';
-    h += '<div><button class="fin-boton" type="button" data-fu-guardar' + (P.guardando ? ' disabled' : '') + '>' + (P.guardando ? 'Guardando…' : 'Guardar y actualizar los números') + '</button></div>';
-    return h;
-  }
-  function cargarFuentes() {
-    var c = S().ctx(); if (!c.cuentaInfo) return;
-    var id = c.cuentaInfo.id; P.fuentes = null; P.cuentaCfg = null;
-    Promise.all([api('/cuentas/' + id + '/fuentes'), api('/cuentas')]).then(function (x) {
-      if (S().ctx().cuentaInfo && S().ctx().cuentaInfo.id === id) {
-        P.fuentes = x[0]; P.cuentaCfg = x[1].filter(function (k) { return k.id === id; })[0] || null;
-        pintar();
-      }
-    }).catch(function (e) { P.aviso = 'No se pudieron leer las fuentes: ' + e.message; pintar(); });
-  }
-  function guardarFuentes() {
-    var c = S().ctx(), id = c.cuentaInfo.id, pr = document.getElementById('fu-prefijos');
-    var campanas = [].map.call(document.querySelectorAll('[data-fu-camp]:checked'), function (x) { return { id: x.getAttribute('data-fu-camp'), nombre: x.getAttribute('data-nombre') }; });
-    var cals = [].map.call(document.querySelectorAll('[data-fu-cal]:checked'), function (x) {
-      var k = x.getAttribute('data-fu-cal'), sel = document.querySelector('[data-fu-tipo="' + k + '"]');
-      return { id: k, nombre: x.getAttribute('data-nombre'), tipo: sel ? sel.value : 'principal' };
-    });
-    var prefijos = (pr ? pr.value : '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
-    P.guardando = true; pintar();
-    api('/cuentas/' + id, 'PATCH', { campanas: campanas, calendarios: cals, campanas_prefijos: prefijos })
-      .then(function () { return api('/actualizar', 'POST', {}); })
-      .then(function () {
-        P.guardando = false; P.aviso = 'Guardado. Leyendo GHL y Meta de nuevo: en uno o dos minutos los números se actualizan solos.';
-        P.pestana = 'resumen'; mostrar(ultimo.menu, ultimo.negocio);
-        setTimeout(function () { if (ultimo) { P.aviso = ''; mostrar(ultimo.menu, ultimo.negocio); } }, 90000);
-      })
-      .catch(function (e) { P.guardando = false; P.aviso = 'No se pudo guardar: ' + e.message; pintar(); });
-  }
-
   var T = null; // trazabilidad
   function pintar() {
     if (!R || !ultimo) return;
     var h = cabeza(R);
     if (P.pestana === 'anuncios') h += T ? vistaAnuncios(T) : '<p class="vacio">Cargando anuncios…</p>';
-    else if (P.pestana === 'meta') h += vistaMeta(R);
-    else if (P.pestana === 'fuentes') h += vistaFuentes();
     else h += vistaResumen(R);
     h += avisos(R);
     document.getElementById('principal').innerHTML = h;
@@ -317,7 +256,7 @@
 
   function mostrar(menu, negocio) {
     var clave = S().q();
-    if (!ultimo || ultimo.negocio !== negocio || ultimo.clave !== clave) { T = null; P.fuentes = null; P.cuentaCfg = null; if (ultimo && ultimo.clave !== clave && P.pestana === 'fuentes' && !S().ctx().cuentaInfo) P.pestana = 'resumen'; }
+    if (!ultimo || ultimo.negocio !== negocio || ultimo.clave !== clave) T = null;
     ultimo = { menu: menu, negocio: negocio, clave: clave };
     var principal = document.getElementById('principal');
     fetch('/api/' + negocio + '/panel' + clave, { credentials: 'same-origin' }).then(function (resp) {
@@ -328,7 +267,6 @@
       if (!ultimo || ultimo.clave !== clave || ultimo.negocio !== negocio) return;
       R = r; pintar();
       if (P.pestana === 'anuncios' && !T) cargarTraz();
-      if (P.pestana === 'fuentes' && !P.fuentes) cargarFuentes();
     }).catch(function (e) {
       if (!ultimo || ultimo.clave !== clave) return;
       principal.innerHTML = '<header><div class="e19"><h1 class="titulo-1">Campañas</h1></div></header><section class="caja ini-bloque"><h3 class="fin-h3">No se pudieron cargar los datos</h3><p class="e52" style="margin:0">' + esc(e.message) + '</p></section>';
@@ -346,11 +284,11 @@
     if ((b = t.closest('[data-p-pestana]'))) {
       P.pestana = b.getAttribute('data-p-pestana'); pintar();
       if (P.pestana === 'anuncios' && !T) cargarTraz();
-      if (P.pestana === 'fuentes' && !P.fuentes) cargarFuentes();
       return;
     }
     if ((b = t.closest('[data-p-filtro]'))) { P.filtro = b.getAttribute('data-p-filtro'); pintar(); return; }
     if (t.closest('[data-p-glosario]')) { P.glosario = !P.glosario; pintar(); return; }
+    if ((b = t.closest('[data-p-ficha]'))) { sessionStorage.setItem('suite_abrir_ficha', b.getAttribute('data-p-ficha')); location.hash = 'recursos'; return; }
     if (t.closest('[data-p-editar]')) { P.editar = !P.editar; P.pestana = 'resumen'; pintar(); return; }
     if (t.closest('[data-tj-listo]')) { P.editar = false; pintar(); return; }
     if (t.closest('[data-tj-fabrica]')) { guardarTarjetas(null); return; }
@@ -360,7 +298,6 @@
       lista[i] = lista[j]; lista[j] = k; guardarTarjetas(lista); return;
     }
     if ((b = t.closest('[data-p-cuenta]'))) { S().elegirCuenta(b.getAttribute('data-p-cuenta')); return; }
-    if (t.closest('[data-fu-guardar]')) { guardarFuentes(); return; }
   });
   document.addEventListener('change', function (e) {
     var t = e.target; if (!t || !ultimo || !R) return;
